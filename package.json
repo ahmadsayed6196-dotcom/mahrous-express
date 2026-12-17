@@ -1,0 +1,21 @@
+{
+  "name": "mahrous-express-shipping",
+  "version": "2.0.0",
+  "description": "محروس إكسبرس - نظام متكامل لإدارة شركة شحن داخلي وتوصيل طلبات وتحصيل COD وتطبيق مناديب PWA",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "install:all": "npm install && npm --prefix client install",
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "server": "node server/index.js",
+    "client": "npm --prefix client run dev",
+    "start": "node server/index.js",
+    "seed": "node server/seed.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

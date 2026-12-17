@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: mahrous-express
+    runtime: docker
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BARQ_SECRET
+        generateValue: true
+      - key: DATA_DIR
+        value: /app/server/data

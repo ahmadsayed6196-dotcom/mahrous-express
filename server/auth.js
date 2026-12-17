@@ -1,0 +1,104 @@
+import crypto from 'node:crypto';
+import { db } from './db.js';
+
+const TOKEN_SECRET = process.env.BARQ_SECRET || 'barq-express-local-secret-key-2026';
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, key] = stored.split(':');
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const keyBuf = Buffer.from(key, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+export function signToken(payload) {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(
+    JSON.stringify({
+      ...payload,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+    })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', TOKEN_SECRET)
+    .update(`${header}.${body}`)
+    .digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
+
+export function verifyToken(token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return null;
+    const [header, body, sig] = parts;
+    const expected = crypto
+      .createHmac('sha256', TOKEN_SECRET)
+      .update(`${header}.${body}`)
+      .digest('base64url');
+    if (sig !== expected) return null;
+    const decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateUser(userId) {
+  const user = db
+    .prepare('SELECT id, name, email, phone, role, active, created_at FROM users WHERE id = ?')
+    .get(userId);
+  if (!user || !user.active) return null;
+
+  let merchant = null;
+  let courier = null;
+  if (user.role === 'merchant') {
+    merchant = db
+      .prepare('SELECT id, store_name, custom_discount, zone_id, status FROM merchants WHERE user_id = ?')
+      .get(user.id);
+  } else if (user.role === 'courier') {
+    courier = db
+      .prepare('SELECT id, name, vehicle_type, zone_id, commission_per_delivery, status FROM couriers WHERE user_id = ?')
+      .get(user.id);
+  }
+
+  return {
+    ...user,
+    merchant_id: merchant ? merchant.id : null,
+    store_name: merchant ? merchant.store_name : null,
+    courier_id: courier ? courier.id : null,
+    courier_zone_id: courier ? courier.zone_id : null,
+  };
+}
+
+export function requireAuth(req, res, next) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  const payload = verifyToken(token);
+  if (!payload) {
+    return res.status(401).json({ error: 'يرجى تسجيل الدخول للمتابعة' });
+  }
+  const user = hydrateUser(payload.id);
+  if (!user) {
+    return res.status(401).json({ error: 'الحساب غير مفعل أو غير موجود' });
+  }
+  req.user = user;
+  next();
+}
+
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'ليس لديك صلاحية لتنفيذ هذا الإجراء' });
+    }
+    next();
+  };
+}

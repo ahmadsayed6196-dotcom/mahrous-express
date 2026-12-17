@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    direction: rtl;
+    background-color: #080a0f;
+    background-image:
+      radial-gradient(ellipse 65% 45% at 85% -10%, rgba(245, 183, 59, 0.08), transparent 65%),
+      radial-gradient(ellipse 55% 40% at 10% 0%, rgba(20, 184, 166, 0.08), transparent 60%);
+    background-attachment: fixed;
+    color: #f1f5f9;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  select option {
+    background-color: #11151e;
+    color: #f1f5f9;
+  }
+}
+
+/* Luxury dark glass card helper */
+.lux-card {
+  background: linear-gradient(180deg, rgba(20, 25, 38, 0.92) 0%, rgba(14, 18, 28, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+}
+
+.lux-input {
+  background-color: rgba(10, 13, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+.lux-input::placeholder {
+  color: #64748b;
+}
+.lux-input:focus {
+  border-color: rgba(245, 183, 59, 0.7);
+  box-shadow: 0 0 0 3px rgba(245, 183, 59, 0.12);
+  outline: none;
+}
+
+.lux-btn-gold {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #090b10;
+  font-weight: 800;
+  box-shadow: 0 6px 20px -4px rgba(245, 158, 11, 0.35);
+}
+.lux-btn-gold:hover {
+  filter: brightness(1.06);
+}
+
+.lux-btn-teal {
+  background: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%);
+  color: #042f2e;
+  font-weight: 800;
+  box-shadow: 0 6px 20px -4px rgba(20, 184, 166, 0.32);
+}
+.lux-btn-teal:hover {
+  filter: brightness(1.06);
+}
+
+/* Dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0e16;
+}
+::-webkit-scrollbar-thumb {
+  background: #273145;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3b4963;
+}
+
+/* Dedicated print layout for Waybill & Settlement Receipt (always pure white + crisp black ink) */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #printable-area,
+  #printable-area * {
+    visibility: visible !important;
+  }
+  #printable-area {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    margin: 0 !important;
+    padding: 12px !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .waybill-page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .break-after-page {
+    break-after: page;
+    page-break-after: always;
+  }
+  .break-after-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
