@@ -612,8 +612,8 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
           )}
         </main>
 
-        {/* Bottom Dark Glass Navigation */}
-        <nav className="fixed bottom-0 left-1/2 z-30 w-full max-w-lg -translate-x-1/2 border-t border-white/10 bg-[#0d111b]/95 backdrop-blur-xl px-2 py-2">
+        {/* Bottom Dark Glass Navigation (with iPhone safe-area support) */}
+        <nav className="fixed bottom-0 left-1/2 z-30 w-full max-w-lg -translate-x-1/2 border-t border-white/10 bg-[#0d111b]/95 backdrop-blur-xl px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <div className="grid grid-cols-4 gap-1">
             {[
               { id: 'tasks', label: 'خط السير', icon: ClipboardList, badge: activeCount },
