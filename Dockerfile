@@ -13,12 +13,12 @@ RUN npm --prefix client ci || npm --prefix client install
 COPY . .
 RUN npm --prefix client run build
 
-# Persistent SQLite directory (mount volume to /data in cloud)
+# Persistent/writable SQLite directory
 ENV NODE_ENV=production
-ENV PORT=4000
+ENV PORT=7860
 ENV DATA_DIR=/data
-RUN mkdir -p /data
+RUN mkdir -p /data && chmod 777 /data
 
-EXPOSE 4000
+EXPOSE 7860
 
 CMD ["node", "server/index.js"]

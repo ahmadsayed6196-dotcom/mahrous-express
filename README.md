@@ -1,3 +1,13 @@
+---
+title: Mahrous Express
+emoji: ⚡
+colorFrom: yellow
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # محروس إكسبرس (Mahrous Express) — نظام إدارة شركة الشحن وتطبيق المناديب
 
 نظام ويب متكامل باللغة العربية (RTL) بتصميم داكن فاخر لإدارة شركات الشحن الداخلي وتوصيل الطلبات وتحصيل الدفع عند الاستلام (COD)، مع استيراد Excel، باركود Code-128B، وتطبيق مناديب PWA.
