@@ -1256,9 +1256,11 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
 const distDir = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
-  app.get('/{*splat}', (req, res, next) => {
-    if (req.path.startsWith('/api')) return next();
-    res.sendFile(path.join(distDir, 'index.html'));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api')) {
+      return res.sendFile(path.join(distDir, 'index.html'));
+    }
+    next();
   });
 }
 
