@@ -180,7 +180,7 @@ export default function ExcelImportModal({
       }))
     );
     XLSX.utils.book_append_sheet(wb, zonesSheet, 'المحافظات المتاحة');
-    XLSX.writeFile(wb, 'قالب_استيراد_شحنات_محروس_اكسبرس.xlsx');
+    XLSX.writeFile(wb, 'قالب_استيراد_شحنات_AA_للشحن.xlsx');
   }
 
   function handleFileChange(e) {

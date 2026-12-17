@@ -121,7 +121,7 @@ export default function ShipmentsPage({
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(rows);
     XLSX.utils.book_append_sheet(wb, ws, 'الشحنات');
-    XLSX.writeFile(wb, `شحنات_محروس_اكسبرس_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `شحنات_AA_للشحن_${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
   return (

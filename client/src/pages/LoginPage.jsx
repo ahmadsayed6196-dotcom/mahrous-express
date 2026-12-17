@@ -70,7 +70,7 @@ export default function LoginPage({ onLogin, onOpenPublicTrack }) {
             <Zap className="h-6 w-6 fill-current" />
           </div>
           <div>
-            <h1 className="text-xl font-black tracking-tight text-white">محروس إكسبرس</h1>
+            <h1 className="text-xl font-black tracking-tight text-white">A&A للشحن</h1>
             <p className="text-[11px] text-teal-400 font-semibold">منظومة الشحن الذكي وتحصيل COD</p>
           </div>
         </div>
@@ -95,7 +95,7 @@ export default function LoginPage({ onLogin, onOpenPublicTrack }) {
           <h2 className="text-3xl sm:text-5xl font-black leading-tight text-white">
             تحكّم كامل في{' '}
             <span className="bg-gradient-to-l from-amber-300 via-amber-400 to-teal-300 bg-clip-text text-transparent">
-              محروس إكسبرس
+              A&A للشحن
             </span>{' '}
             من شاشة واحدة
           </h2>
@@ -210,7 +210,7 @@ export default function LoginPage({ onLogin, onOpenPublicTrack }) {
       </div>
 
       <div className="relative z-10 mx-auto w-full max-w-6xl text-center text-xs text-slate-500">
-        محروس إكسبرس للشحن السريع • جميع الحقوق محفوظة
+        A&A للشحن • جميع الحقوق محفوظة
       </div>
     </div>
   );

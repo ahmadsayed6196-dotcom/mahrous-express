@@ -4,7 +4,7 @@ import { BarcodeSvg, QrMatrixSvg } from './BarcodeSvg';
 import { formatCurrency, formatDateTime } from '../lib/api';
 
 export function WaybillCard({ shipment, settings = {} }) {
-  const companyName = settings.company_name || 'محروس إكسبرس';
+  const companyName = settings.company_name || 'A&A للشحن';
   const companyTagline = settings.company_tagline || 'للشحن السريع وتوصيل الطلبات';
   const hotline = settings.company_hotline || '19850';
   const barcodeHeight = Number(settings.barcode_height) || 58;
@@ -12,7 +12,7 @@ export function WaybillCard({ shipment, settings = {} }) {
   const showText = settings.barcode_show_text !== '0';
   const showQr = settings.barcode_show_qr !== '0';
   const footerNote =
-    settings.waybill_footer_note || 'يرجى فحص الشحنة قبل التوقيع. شكراً لاختياركم محروس إكسبرس.';
+    settings.waybill_footer_note || 'يرجى فحص الشحنة قبل التوقيع. شكراً لاختياركم A&A للشحن.';
 
   const sizeClass =
     settings.waybill_size === 'a6'

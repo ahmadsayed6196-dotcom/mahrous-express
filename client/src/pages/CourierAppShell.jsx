@@ -30,7 +30,7 @@ function buildWhatsAppLink(shipment) {
   const digits = String(shipment.recipient_phone || '').replace(/\D/g, '');
   const intl = digits.startsWith('0') ? `2${digits}` : digits;
   const text = encodeURIComponent(
-    `مرحباً ${shipment.recipient_name}، أنا مندوب شركة محروس إكسبرس ومعي شحنتك رقم ${shipment.tracking_number} من ${shipment.merchant_store}. هل أنت متاح للاستلام الآن؟`
+    `مرحباً ${shipment.recipient_name}، أنا مندوب شركة A&A للشحن ومعي شحنتك رقم ${shipment.tracking_number} من ${shipment.merchant_store}. هل أنت متاح للاستلام الآن؟`
   );
   return `https://wa.me/${intl}?text=${text}`;
 }
@@ -221,7 +221,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                 <Zap className="h-5 w-5 fill-current" />
               </div>
               <div>
-                <div className="text-sm font-black leading-tight">تطبيق محروس إكسبرس</div>
+                <div className="text-sm font-black leading-tight">تطبيق A&A للشحن</div>
                 <div className="text-[11px] text-teal-400 font-semibold">{user.name}</div>
               </div>
             </div>
@@ -576,7 +576,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
               <div className="lux-card rounded-2xl border-teal-400/25 p-5 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-extrabold text-teal-300">
                   <Smartphone className="h-5 w-5" />
-                  تثبيت تطبيق محروس إكسبرس على الهاتف
+                  تثبيت تطبيق A&A للشحن على الهاتف
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   يمكن تثبيت هذه الواجهة كتطبيق مستقل على شاشة الهاتف:

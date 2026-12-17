@@ -83,7 +83,7 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/25 bg-teal-400/10 px-3 py-0.5 text-[11px] font-bold text-teal-300 mb-2">
               <span className="h-1.5 w-1.5 rounded-full bg-teal-400 animate-pulse" />
-              مركز عمليات محروس إكسبرس المباشر
+              مركز عمليات A&A للشحن المباشر
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white">
               مرحباً، {user.role === 'merchant' ? user.store_name || user.name : user.name}

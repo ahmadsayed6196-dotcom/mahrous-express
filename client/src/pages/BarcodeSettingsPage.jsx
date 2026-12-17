@@ -5,10 +5,10 @@ import { WaybillCard } from '../components/WaybillModal';
 
 export default function BarcodeSettingsPage({ settings: initialSettings, onSaved, onSelectShipment }) {
   const [form, setForm] = useState({
-    company_name: 'محروس إكسبرس',
+    company_name: 'A&A للشحن',
     company_tagline: 'للشحن السريع وتوصيل الطلبات',
     company_hotline: '19850',
-    barcode_prefix: 'MHR',
+    barcode_prefix: 'AA',
     barcode_include_year: '1',
     barcode_separator: '-',
     barcode_digits: '6',
@@ -18,7 +18,7 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
     barcode_show_text: '1',
     barcode_show_qr: '1',
     waybill_size: 'a6',
-    waybill_footer_note: 'يرجى فحص الشحنة قبل التوقيع. شكراً لاختياركم محروس إكسبرس.',
+    waybill_footer_note: 'يرجى فحص الشحنة قبل التوقيع. شكراً لاختياركم A&A للشحن.',
   });
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');

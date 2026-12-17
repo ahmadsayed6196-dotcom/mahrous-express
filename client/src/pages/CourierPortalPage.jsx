@@ -68,7 +68,7 @@ export default function CourierPortalPage({ onSelectShipment, refreshKey, onData
       <div className="lux-card rounded-3xl border-amber-400/20 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-xs font-bold text-amber-300">بوابة المندوب — محروس إكسبرس</div>
+            <div className="text-xs font-bold text-amber-300">بوابة المندوب — A&A للشحن</div>
             <h1 className="mt-1 text-2xl font-black text-white">خط السير وتحصيل الطلبات</h1>
             <p className="mt-1 text-xs text-slate-400">حدّث حالة كل شحنة فور التسليم لتسجيل التحصيل لحظياً</p>
           </div>

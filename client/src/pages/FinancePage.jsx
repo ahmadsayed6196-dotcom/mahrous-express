@@ -38,7 +38,7 @@ function ReceiptModal({ settlement, onClose }) {
           <div className="rounded-xl border-2 border-slate-900 p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
-                <div className="text-lg font-extrabold text-slate-900">محروس إكسبرس للشحن</div>
+                <div className="text-lg font-extrabold text-slate-900">A&A للشحن</div>
                 <div className="text-xs text-slate-500">
                   {isCourier ? 'إيصال استلام وتوريد عهدة مندوب' : 'سند تسوية وتحويل مستحقات تاجر'}
                 </div>
@@ -279,7 +279,7 @@ export default function FinancePage({ user, refreshKey, onDataChanged }) {
       <div>
         <h1 className="text-2xl font-black text-white">المحاسبة وتحصيلات الدفع عند الاستلام (COD)</h1>
         <p className="mt-0.5 text-sm text-slate-400">
-          استلام عهد المناديب، إصدار تسويات التجار، ومراقبة صافي إيرادات وأرباح محروس إكسبرس
+          استلام عهد المناديب، إصدار تسويات التجار، ومراقبة صافي إيرادات وأرباح A&A للشحن
         </p>
       </div>
 

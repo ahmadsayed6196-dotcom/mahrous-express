@@ -74,7 +74,7 @@ export default function PublicTrackPage({ onBack, initialTracking = '', isLogged
               <Zap className="h-5 w-5 fill-current" />
             </div>
             <div>
-              <div className="text-lg font-black text-white">محروس إكسبرس</div>
+              <div className="text-lg font-black text-white">A&A للشحن</div>
               <div className="text-[11px] text-teal-400 font-semibold">تتبع الشحنات المباشر</div>
             </div>
           </div>

@@ -122,7 +122,7 @@ export default function App() {
       <div className="flex min-h-screen items-center justify-center bg-[#080a0f] text-slate-100">
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151e] px-6 py-4 shadow-2xl">
           <Zap className="h-6 w-6 animate-pulse text-amber-400" />
-          <span className="text-sm font-bold">جاري تشغيل نظام محروس إكسبرس...</span>
+          <span className="text-sm font-bold">جاري تشغيل نظام A&A للشحن...</span>
         </div>
       </div>
     );
@@ -189,7 +189,7 @@ export default function App() {
               </div>
               <div className="hidden sm:block">
                 <div className="text-base font-black tracking-tight text-white leading-tight">
-                  {settings.company_name || 'محروس إكسبرس'}
+                  {settings.company_name || 'A&A للشحن'}
                 </div>
                 <div className="text-[10px] font-bold text-teal-400">{ROLE_LABELS[user.role]}</div>
               </div>
@@ -268,7 +268,7 @@ export default function App() {
             <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <Zap className="h-5 w-5 text-amber-400 fill-current" />
-                <span className="font-black">{settings.company_name || 'محروس إكسبرس'}</span>
+                <span className="font-black">{settings.company_name || 'A&A للشحن'}</span>
               </div>
               <button onClick={() => setMobileNavOpen(false)} className="p-1.5 text-slate-400">
                 <X className="h-5 w-5" />
