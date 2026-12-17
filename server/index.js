@@ -1255,10 +1255,10 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
 // =======================
 const distDir = path.join(__dirname, '..', 'client', 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(express.static(distDir, { dotfiles: 'allow' }));
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api')) {
-      return res.sendFile(path.join(distDir, 'index.html'));
+      return res.sendFile(path.join(distDir, 'index.html'), { dotfiles: 'allow' });
     }
     next();
   });
