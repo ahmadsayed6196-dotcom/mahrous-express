@@ -15,13 +15,14 @@ import {
   ScanBarcode,
   Smartphone,
 } from 'lucide-react';
-import { apiRequest, getToken, setToken, ROLE_LABELS } from './lib/api';
+import { apiRequest, detectPortalMode, getToken, setToken, ROLE_LABELS } from './lib/api';
 import LoginPage from './pages/LoginPage';
 import PublicTrackPage from './pages/PublicTrackPage';
 import DashboardPage from './pages/DashboardPage';
 import ShipmentsPage from './pages/ShipmentsPage';
 import CourierPortalPage from './pages/CourierPortalPage';
 import CourierAppShell from './pages/CourierAppShell';
+import MerchantAppShell from './pages/MerchantAppShell';
 import MerchantsPage from './pages/MerchantsPage';
 import CouriersPage from './pages/CouriersPage';
 import ZonesPage from './pages/ZonesPage';
@@ -33,12 +34,13 @@ import ShipmentDrawer from './components/ShipmentDrawer';
 import WaybillModal from './components/WaybillModal';
 
 export default function App() {
+  const [portalMode, setPortalMode] = useState(() => {
+    const m = detectPortalMode();
+    return m === 'track' ? 'admin' : m;
+  });
+  const [publicTrackMode, setPublicTrackMode] = useState(() => detectPortalMode() === 'track');
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [publicTrackMode, setPublicTrackMode] = useState(
-    () => window.location.pathname.startsWith('/track')
-  );
-  const [courierMobileMode, setCourierMobileMode] = useState(true);
   const [activePage, setActivePage] = useState('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -55,48 +57,78 @@ export default function App() {
 
   const bumpRefresh = () => setRefreshKey((k) => k + 1);
 
+  // Sync browser URL, page title, and PWA manifest per separate app (/courier, /merchant, /)
   useEffect(() => {
-    const token = getToken();
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (portalMode === 'courier') {
+      document.title = 'A&A للمناديب | تطبيق مناديب الشحن';
+      if (manifestLink) manifestLink.setAttribute('href', '/manifest-courier.json');
+    } else if (portalMode === 'merchant') {
+      document.title = 'A&A للتاجر | تطبيق التجار والمتاجر';
+      if (manifestLink) manifestLink.setAttribute('href', '/manifest-merchant.json');
+    } else {
+      document.title = 'A&A للشحن | لوحة إدارة شركة الشحن';
+      if (manifestLink) manifestLink.setAttribute('href', '/manifest.json');
+    }
+  }, [portalMode]);
+
+  function switchPortal(targetPortal) {
+    const targetPath =
+      targetPortal === 'courier' ? '/courier' : targetPortal === 'merchant' ? '/merchant' : '/';
+    window.history.pushState({}, '', targetPath);
+    setPublicTrackMode(false);
+    setUser(null);
+    setAuthChecked(false);
+    setPortalMode(targetPortal);
+  }
+
+  // Restore session isolated per portal app
+  useEffect(() => {
+    let alive = true;
+    const token = getToken(portalMode);
     if (!token) {
+      setUser(null);
       setAuthChecked(true);
       return;
     }
-    apiRequest('/api/auth/me')
+    apiRequest('/api/auth/me', { portal: portalMode })
       .then((res) => {
+        if (!alive) return;
         setUser(res.user);
-        if (res.user.role === 'courier') {
-          setCourierMobileMode(true);
-          setActivePage('courier-portal');
-        }
+        if (res.user.role === 'courier') setActivePage('courier-portal');
       })
-      .catch(() => setToken(''))
-      .finally(() => setAuthChecked(true));
-  }, []);
+      .catch(() => setToken('', portalMode))
+      .finally(() => alive && setAuthChecked(true));
+    return () => {
+      alive = false;
+    };
+  }, [portalMode]);
 
+  // Load reference data & barcode settings when user logs in
   useEffect(() => {
     if (!user) return;
-    apiRequest('/api/settings')
+    apiRequest('/api/settings', { portal: portalMode })
       .then((r) => setSettings(r.settings || {}))
       .catch(() => {});
-    apiRequest('/api/zones')
+    apiRequest('/api/zones', { portal: portalMode })
       .then((r) => setZones(r.zones || []))
       .catch(() => {});
     if (user.role === 'admin') {
-      apiRequest('/api/merchants')
+      apiRequest('/api/merchants', { portal: portalMode })
         .then((r) => setMerchants(r.merchants || []))
         .catch(() => {});
-      apiRequest('/api/couriers')
+      apiRequest('/api/couriers', { portal: portalMode })
         .then((r) => setCouriers(r.couriers || []))
         .catch(() => {});
     }
-  }, [user, refreshKey]);
+  }, [user, portalMode, refreshKey]);
 
   async function openWaybill(shipmentOrId) {
     if (typeof shipmentOrId === 'object' && shipmentOrId?.tracking_number) {
       setWaybillList([shipmentOrId]);
       return;
     }
-    const res = await apiRequest(`/api/shipments/${shipmentOrId}`);
+    const res = await apiRequest(`/api/shipments/${shipmentOrId}`, { portal: portalMode });
     setWaybillList([res.shipment]);
   }
 
@@ -104,15 +136,24 @@ export default function App() {
     setUser(loggedUser);
     setPublicTrackMode(false);
     if (loggedUser.role === 'courier') {
-      setCourierMobileMode(true);
+      if (portalMode !== 'courier') {
+        window.history.pushState({}, '', '/courier');
+        setPortalMode('courier');
+      }
       setActivePage('courier-portal');
+    } else if (loggedUser.role === 'merchant') {
+      if (portalMode !== 'merchant') {
+        window.history.pushState({}, '', '/merchant');
+        setPortalMode('merchant');
+      }
+      setActivePage('dashboard');
     } else {
       setActivePage('dashboard');
     }
   }
 
   function handleLogout() {
-    setToken('');
+    setToken('', portalMode);
     setUser(null);
     setActivePage('dashboard');
   }
@@ -140,39 +181,52 @@ export default function App() {
   if (!user) {
     return (
       <LoginPage
+        portalMode={portalMode}
         onLogin={handleLogin}
+        onOpenPublicTrack={() => setPublicTrackMode(true)}
+        onSwitchPortal={switchPortal}
+      />
+    );
+  }
+
+  // 1. Standalone Courier App (/courier or courier user)
+  if (portalMode === 'courier' || user.role === 'courier') {
+    return (
+      <CourierAppShell
+        user={user}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  // 2. Standalone Merchant App (/merchant or merchant user)
+  if (portalMode === 'merchant' || user.role === 'merchant') {
+    return (
+      <MerchantAppShell
+        user={user}
+        zones={zones}
+        settings={settings}
+        onLogout={handleLogout}
         onOpenPublicTrack={() => setPublicTrackMode(true)}
       />
     );
   }
 
-  if (user.role === 'courier' && courierMobileMode) {
-    return (
-      <CourierAppShell
-        user={user}
-        onLogout={handleLogout}
-        onSwitchToDesktop={() => setCourierMobileMode(false)}
-      />
-    );
-  }
-
+  // 3. Admin Management System (/)
   const navItems = [
-    { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['admin', 'merchant', 'courier'] },
-    { id: 'courier-portal', label: 'خط السير', icon: ClipboardCheck, roles: ['courier'] },
-    { id: 'shipments', label: 'الشحنات', icon: Package, roles: ['admin', 'merchant', 'courier'] },
+    { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['admin'] },
+    { id: 'shipments', label: 'الشحنات', icon: Package, roles: ['admin'] },
     { id: 'merchants', label: 'التجار', icon: Store, roles: ['admin'] },
     { id: 'couriers', label: 'المناديب', icon: Truck, roles: ['admin'] },
     { id: 'zones', label: 'المحافظات', icon: MapPin, roles: ['admin'] },
-    { id: 'finance', label: 'المالية COD', icon: Wallet, roles: ['admin', 'merchant', 'courier'] },
+    { id: 'finance', label: 'المالية COD', icon: Wallet, roles: ['admin'] },
     { id: 'barcode-settings', label: 'الباركود', icon: ScanBarcode, roles: ['admin'] },
-  ].filter((item) => item.roles.includes(user.role));
+  ];
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Full-Width Luxury Floating Glass Top Navbar (NO Sidebar) */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0e17]/88 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 h-16">
-          {/* Right: Brand Identity */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setMobileNavOpen(true)}
@@ -196,7 +250,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Center: Sleek Horizontal Navigation Pills */}
           <nav className="hidden lg:flex items-center gap-1 rounded-2xl border border-white/8 bg-[#121724]/90 p-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -218,37 +271,33 @@ export default function App() {
             })}
           </nav>
 
-          {/* Left: Quick Actions + User Badge */}
           <div className="flex items-center gap-2 shrink-0">
-            {user.role === 'courier' && (
-              <button
-                onClick={() => setCourierMobileMode(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400/20 transition cursor-pointer"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                تطبيق الموبايل
-              </button>
-            )}
+            <a
+              href="/merchant"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-teal-400/25 bg-teal-400/10 px-2.5 py-2 text-[11px] font-bold text-teal-300 hover:bg-teal-400/20"
+            >
+              <Store className="h-3.5 w-3.5" />
+              تطبيق التاجر
+            </a>
+            <a
+              href="/courier"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-2.5 py-2 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              تطبيق المندوب
+            </a>
 
             <button
               onClick={() => setPublicTrackMode(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-400/25 bg-teal-400/10 px-3 py-2 text-xs font-bold text-teal-300 hover:bg-teal-400/20 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 transition cursor-pointer"
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5 text-teal-300" />
               <span className="hidden sm:inline">تتبع شحنة</span>
             </button>
-
-            <div className="hidden md:flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400/25 to-amber-400/25 text-xs font-black text-amber-300 border border-white/10">
-                {(user.role === 'merchant' ? user.store_name || user.name : user.name)?.slice(0, 1)}
-              </div>
-              <div className="leading-tight">
-                <div className="text-xs font-bold text-white max-w-[130px] truncate">
-                  {user.role === 'merchant' ? user.store_name || user.name : user.name}
-                </div>
-                <div className="text-[10px] text-slate-400">{ROLE_LABELS[user.role]}</div>
-              </div>
-            </div>
 
             <button
               onClick={handleLogout}
@@ -261,7 +310,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden bg-black/75 backdrop-blur-xs">
           <div className="flex w-72 flex-col bg-[#0d111a] border-l border-white/10 text-white p-4">
@@ -295,12 +343,20 @@ export default function App() {
                   </button>
                 );
               })}
+              <a href="/merchant" target="_blank" rel="noreferrer" className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold text-teal-300 hover:bg-white/5">
+                <Store className="h-4 w-4" />
+                تطبيق التاجر (/merchant)
+              </a>
+              <a href="/courier" target="_blank" rel="noreferrer" className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold text-amber-300 hover:bg-white/5">
+                <Smartphone className="h-4 w-4" />
+                تطبيق المندوب (/courier)
+              </a>
               <button
                 onClick={() => {
                   setMobileNavOpen(false);
                   setPublicTrackMode(true);
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold text-teal-300 hover:bg-white/5"
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-300 hover:bg-white/5"
               >
                 <Search className="h-4 w-4" />
                 صفحة التتبع العامة
@@ -318,7 +374,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Full-Width Main Content Workspace */}
       <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
         {activePage === 'dashboard' && (
           <DashboardPage
@@ -354,15 +409,15 @@ export default function App() {
           />
         )}
 
-        {activePage === 'merchants' && user.role === 'admin' && (
+        {activePage === 'merchants' && (
           <MerchantsPage zones={zones} onDataChanged={bumpRefresh} />
         )}
 
-        {activePage === 'couriers' && user.role === 'admin' && (
+        {activePage === 'couriers' && (
           <CouriersPage zones={zones} onDataChanged={bumpRefresh} />
         )}
 
-        {activePage === 'zones' && user.role === 'admin' && (
+        {activePage === 'zones' && (
           <ZonesPage onDataChanged={bumpRefresh} />
         )}
 
@@ -370,7 +425,7 @@ export default function App() {
           <FinancePage user={user} refreshKey={refreshKey} onDataChanged={bumpRefresh} />
         )}
 
-        {activePage === 'barcode-settings' && user.role === 'admin' && (
+        {activePage === 'barcode-settings' && (
           <BarcodeSettingsPage
             settings={settings}
             onSaved={(newSettings) => setSettings(newSettings)}
@@ -379,7 +434,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Global Modals */}
       <ShipmentModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}

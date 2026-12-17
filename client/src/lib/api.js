@@ -1,16 +1,28 @@
-const TOKEN_KEY = 'barq_shipping_token';
-
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+export function detectPortalMode() {
+  const p = window.location.pathname.toLowerCase();
+  if (p.startsWith('/courier')) return 'courier';
+  if (p.startsWith('/merchant')) return 'merchant';
+  if (p.startsWith('/track')) return 'track';
+  return 'admin';
 }
 
-export function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+function getTokenKey(portal) {
+  const mode = portal || detectPortalMode();
+  return `aa_shipping_token_${mode}`;
+}
+
+export function getToken(portal) {
+  return localStorage.getItem(getTokenKey(portal)) || '';
+}
+
+export function setToken(token, portal) {
+  const key = getTokenKey(portal);
+  if (token) localStorage.setItem(key, token);
+  else localStorage.removeItem(key);
 }
 
 export async function apiRequest(path, options = {}) {
-  const token = getToken();
+  const token = getToken(options.portal);
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),

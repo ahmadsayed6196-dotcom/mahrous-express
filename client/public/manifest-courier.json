@@ -1,0 +1,21 @@
+{
+  "name": "A&A للمناديب | تطبيق مناديب الشحن",
+  "short_name": "A&A للمناديب",
+  "description": "التطبيق الميداني لمندوبي شركة A&A للشحن — خط السير، مسح الباركود، وتحصيل COD",
+  "start_url": "/courier",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#080a0f",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

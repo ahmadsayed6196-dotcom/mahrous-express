@@ -1,0 +1,21 @@
+{
+  "name": "A&A للتاجر | بوابة التجار والمتاجر",
+  "short_name": "A&A للتاجر",
+  "description": "تطبيق التجار لشركة A&A للشحن — إضافة الشحنات، استيراد إكسل، طباعة البوالص، ومحفظة المستحقات",
+  "start_url": "/merchant",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#080a0f",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
