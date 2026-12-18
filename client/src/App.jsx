@@ -74,16 +74,6 @@ export default function App() {
     }
   }, [portalMode]);
 
-  function switchPortal(targetPortal) {
-    const targetPath =
-      targetPortal === 'courier' ? '/courier' : targetPortal === 'merchant' ? '/merchant' : '/';
-    window.history.pushState({}, '', targetPath);
-    setPublicTrackMode(false);
-    setUser(null);
-    setAuthChecked(false);
-    setPortalMode(targetPortal);
-  }
-
   // Restore session isolated per portal app
   useEffect(() => {
     let alive = true;
@@ -186,7 +176,6 @@ export default function App() {
         portalMode={portalMode}
         onLogin={handleLogin}
         onOpenPublicTrack={() => setPublicTrackMode(true)}
-        onSwitchPortal={switchPortal}
       />
     );
   }
