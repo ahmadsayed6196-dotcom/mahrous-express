@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   ScanBarcode,
   Smartphone,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiRequest, detectPortalMode, getToken, setToken, ROLE_LABELS } from './lib/api';
 import LoginPage from './pages/LoginPage';
@@ -28,6 +29,7 @@ import CouriersPage from './pages/CouriersPage';
 import ZonesPage from './pages/ZonesPage';
 import FinancePage from './pages/FinancePage';
 import BarcodeSettingsPage from './pages/BarcodeSettingsPage';
+import AdminsPage from './pages/AdminsPage';
 import ShipmentModal from './components/ShipmentModal';
 import ExcelImportModal from './components/ExcelImportModal';
 import ShipmentDrawer from './components/ShipmentDrawer';
@@ -221,6 +223,7 @@ export default function App() {
     { id: 'zones', label: 'المحافظات', icon: MapPin, roles: ['admin'] },
     { id: 'finance', label: 'المالية COD', icon: Wallet, roles: ['admin'] },
     { id: 'barcode-settings', label: 'الباركود', icon: ScanBarcode, roles: ['admin'] },
+    { id: 'admins', label: 'الحسابات', icon: ShieldCheck, roles: ['admin'] },
   ];
 
   return (
@@ -432,6 +435,8 @@ export default function App() {
             onSelectShipment={(id) => setSelectedShipmentId(id)}
           />
         )}
+
+        {activePage === 'admins' && <AdminsPage currentUser={user} />}
       </main>
 
       <ShipmentModal

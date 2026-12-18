@@ -196,12 +196,12 @@ export default function CouriersPage({ zones = [], onDataChanged }) {
                       <label className="mb-1 block text-xs font-bold text-slate-300">البريد الإلكتروني *</label>
                       <input required type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-bold text-slate-300">كلمة المرور (افتراضي 123456)</label>
-                      <input placeholder="123456" value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
-                    </div>
                   </>
                 )}
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-300">{editing ? 'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة المرور (افتراضي 123456)'}</label>
+                  <input placeholder={editing ? '' : '123456'} value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
+                </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-300">وسيلة التوصيل</label>
                   <select value={form.vehicle_type || 'دراجة نارية'} onChange={(e) => setForm({ ...form, vehicle_type: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm">

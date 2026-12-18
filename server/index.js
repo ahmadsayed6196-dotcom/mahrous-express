@@ -102,6 +102,74 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
+// Returns an error message, or null when the password is acceptable
+function passwordError(pw) {
+  return String(pw || '').length < 6 ? 'كلمة المرور يجب ألا تقل عن 6 أحرف' : null;
+}
+
+function setUserPassword(userId, pw) {
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(pw), userId);
+}
+
+app.put('/api/auth/password', requireAuth, (req, res) => {
+  const { current_password, new_password } = req.body || {};
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+  if (!verifyPassword(current_password || '', row.password_hash)) {
+    return res.status(400).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+  }
+  const err = passwordError(new_password);
+  if (err) return res.status(400).json({ error: err });
+  setUserPassword(req.user.id, new_password);
+  res.json({ ok: true });
+});
+
+// =======================
+// Admin Accounts Routes
+// =======================
+app.get('/api/admins', requireAuth, requireRole('admin'), (_req, res) => {
+  const admins = db
+    .prepare("SELECT id, name, email, phone, active, created_at FROM users WHERE role = 'admin' ORDER BY id")
+    .all();
+  res.json({ admins });
+});
+
+app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
+  const { name, email, phone, password } = req.body || {};
+  if (!name || !email) return res.status(400).json({ error: 'يرجى إدخال الاسم والبريد الإلكتروني' });
+  const err = passwordError(password);
+  if (err) return res.status(400).json({ error: err });
+  try {
+    const r = db
+      .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
+      .run(String(name).trim(), String(email).trim().toLowerCase(), String(phone || '').trim(), hashPassword(password), 'admin');
+    res.status(201).json({ id: Number(r.lastInsertRowid) });
+  } catch {
+    res.status(400).json({ error: 'البريد الإلكتروني مستخدم مسبقاً' });
+  }
+});
+
+app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'admin'").get(id);
+  if (!existing) return res.status(404).json({ error: 'الحساب غير موجود' });
+  const { name, phone, active, password } = req.body || {};
+  if (active !== undefined && !active && id === req.user.id) {
+    return res.status(400).json({ error: 'لا يمكنك إيقاف حسابك الحالي' });
+  }
+  if (password) {
+    const err = passwordError(password);
+    if (err) return res.status(400).json({ error: err });
+    setUserPassword(id, password);
+  }
+  db.prepare('UPDATE users SET name = ?, phone = ?, active = ? WHERE id = ?').run(
+    name ?? existing.name,
+    phone ?? existing.phone,
+    active !== undefined ? (active ? 1 : 0) : existing.active,
+    id
+  );
+  res.json({ ok: true });
+});
+
 // =======================
 // Public Tracking Routes
 // =======================
@@ -441,6 +509,12 @@ app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
     notes,
   } = req.body || {};
 
+  if (req.body?.password) {
+    const err = passwordError(req.body.password);
+    if (err) return res.status(400).json({ error: err });
+    if (existing.user_id) setUserPassword(existing.user_id, req.body.password);
+  }
+
   db.prepare(
     `UPDATE merchants
      SET store_name = ?, owner_name = ?, phone = ?, address = ?, zone_id = ?,
@@ -541,6 +615,12 @@ app.put('/api/couriers/:id', requireAuth, requireRole('admin'), (req, res) => {
 
   const { name, phone, national_id, vehicle_type, vehicle_plate, zone_id, commission_per_delivery, status } =
     req.body || {};
+
+  if (req.body?.password) {
+    const err = passwordError(req.body.password);
+    if (err) return res.status(400).json({ error: err });
+    if (existing.user_id) setUserPassword(existing.user_id, req.body.password);
+  }
 
   db.prepare(
     `UPDATE couriers
