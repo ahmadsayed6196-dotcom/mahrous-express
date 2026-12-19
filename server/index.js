@@ -22,6 +22,7 @@ import {
   requireRole,
 } from './auth.js';
 import { seedIfEmpty } from './seed.js';
+import { vapidPublicKey, saveSubscription, removeSubscription, notifyUser } from './push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -115,6 +116,23 @@ app.post('/api/auth/login', (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
+});
+
+// =======================
+// Push Notifications
+// =======================
+app.get('/api/push/key', (_req, res) => res.json({ publicKey: vapidPublicKey }));
+
+app.post('/api/push/subscribe', requireAuth, (req, res) => {
+  if (!saveSubscription(req.user.id, req.body?.subscription)) {
+    return res.status(400).json({ error: 'اشتراك الإشعارات غير صالح' });
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', requireAuth, (req, res) => {
+  removeSubscription(req.user.id, req.body?.endpoint);
+  res.json({ ok: true });
 });
 
 // Returns an error message, or null when the password is acceptable
@@ -1026,6 +1044,14 @@ app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, 
     now
   );
 
+  if (courier && courier.id !== shipment.courier_id) {
+    notifyUser(courier.user_id, {
+      title: 'شحنة جديدة مسندة إليك',
+      body: `${shipment.tracking_number} — ${shipment.recipient_name} (${shipment.recipient_city || ''})`,
+      url: '/courier',
+    });
+  }
+
   res.json({ shipment: getShipmentFull(id) });
 });
 
@@ -1109,6 +1135,15 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     req.user.role,
     now
   );
+
+  if (status !== shipment.status) {
+    const m = db.prepare('SELECT user_id FROM merchants WHERE id = ?').get(shipment.merchant_id);
+    notifyUser(m?.user_id, {
+      title: `تحديث الشحنة ${shipment.tracking_number}`,
+      body: `${STATUS_LABELS[status]} — ${shipment.recipient_name}`,
+      url: '/merchant',
+    });
+  }
 
   res.json({ shipment: getShipmentFull(id) });
 });
@@ -1340,6 +1375,12 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
   for (const s of shipments) {
     markStmt.run(settlementId, now, s.id);
   }
+
+  notifyUser(merchant.user_id, {
+    title: 'تم تحويل مستحقاتك',
+    body: `${netPayout} ج.م عن ${shipments.length} شحنة — ${ref}`,
+    url: '/merchant',
+  });
 
   const settlement = db.prepare('SELECT * FROM settlements WHERE id = ?').get(settlementId);
   res.status(201).json({ settlement });

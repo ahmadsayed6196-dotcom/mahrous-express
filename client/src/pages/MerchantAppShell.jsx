@@ -21,6 +21,7 @@ import ExcelImportModal from '../components/ExcelImportModal';
 import ShipmentDrawer from '../components/ShipmentDrawer';
 import WaybillModal from '../components/WaybillModal';
 import InstallAppButton from '../components/InstallAppButton';
+import NotificationsPrompt from '../components/NotificationsPrompt';
 
 export default function MerchantAppShell({
   user,
@@ -147,6 +148,9 @@ export default function MerchantAppShell({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 pb-24 md:pb-8">
+        <div className="mb-4">
+          <NotificationsPrompt text="فعّل الإشعارات عشان يوصلك تحديث كل شحنة وتحويل مستحقاتك أول بأول" />
+        </div>
         {tab === 'dashboard' && (
           <DashboardPage
             user={user}

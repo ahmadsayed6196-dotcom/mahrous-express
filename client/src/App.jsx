@@ -36,6 +36,7 @@ import ShipmentModal from './components/ShipmentModal';
 import ExcelImportModal from './components/ExcelImportModal';
 import ShipmentDrawer from './components/ShipmentDrawer';
 import WaybillModal from './components/WaybillModal';
+import { unsubscribePush } from './components/NotificationsPrompt';
 
 export default function App() {
   const [portalMode, setPortalMode] = useState(() => {
@@ -146,7 +147,8 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    if (portalMode !== 'admin') await unsubscribePush();
     setToken('', portalMode);
     setUser(null);
     setActivePage('dashboard');

@@ -26,6 +26,7 @@ import { apiRequest, formatCurrency, formatDateTime } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 import SignaturePad from '../components/SignaturePad';
 import InstallAppButton from '../components/InstallAppButton';
+import NotificationsPrompt from '../components/NotificationsPrompt';
 
 function buildWhatsAppLink(shipment) {
   const digits = String(shipment.recipient_phone || '').replace(/\D/g, '');
@@ -246,6 +247,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
         )}
 
         <main className="flex-1 overflow-y-auto px-4 pt-4 pb-24 space-y-4">
+          <NotificationsPrompt text="فعّل الإشعارات عشان يوصلك تنبيه أول ما تتسند لك شحنة جديدة" />
           {tab === 'tasks' && (
             <>
               <div className="grid grid-cols-3 gap-2">
