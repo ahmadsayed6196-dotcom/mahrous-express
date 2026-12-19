@@ -17,20 +17,47 @@ const CODE128_PATTERNS = [
   '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
 ];
 
-function encodeCode128B(rawText) {
-  // Sanitize to printable ASCII 32..126 supported by Code-128B
+// Code-128 with subset C (two digits per symbol) for runs of 4+ digits: tracking numbers are mostly digits,
+// so the barcode gets ~20% fewer bars and each bar prints wider at the same size, which scanners read far more easily.
+function encodeCode128(rawText) {
   const text = String(rawText || 'BRQ-2026-100001').replace(/[^\x20-\x7E]/g, '');
-  const codes = [104]; // Start Code B
-  let checksum = 104;
-
-  for (let i = 0; i < text.length; i++) {
-    const val = text.charCodeAt(i) - 32;
-    codes.push(val);
-    checksum += val * (i + 1);
+  const digitRun = (i) => {
+    let j = i;
+    while (j < text.length && text[j] >= '0' && text[j] <= '9') j++;
+    return j - i;
+  };
+  const codes = [];
+  let set = null;
+  let i = 0;
+  while (i < text.length) {
+    const run = digitRun(i);
+    if (run >= 4) {
+      if (run % 2 === 1) {
+        // odd run: one digit in B first, the rest as pairs in C
+        if (set !== 'B') {
+          codes.push(set === null ? 104 : 100);
+          set = 'B';
+        }
+        codes.push(text.charCodeAt(i) - 32);
+        i += 1;
+      }
+      if (set !== 'C') {
+        codes.push(set === null ? 105 : 99);
+        set = 'C';
+      }
+      const end = i + (run % 2 === 1 ? run - 1 : run);
+      for (; i < end; i += 2) codes.push(Number(text.slice(i, i + 2)));
+    } else {
+      if (set !== 'B') {
+        codes.push(set === null ? 104 : 100);
+        set = 'B';
+      }
+      codes.push(text.charCodeAt(i) - 32);
+      i += 1;
+    }
   }
-  codes.push(checksum % 103);
-  codes.push(106); // Stop
-
+  const checksum = codes.reduce((sum, c, k) => sum + c * (k === 0 ? 1 : k), 0) % 103;
+  codes.push(checksum, 106);
   return codes.map((c) => CODE128_PATTERNS[c]).join('');
 }
 
@@ -43,7 +70,7 @@ export function BarcodeSvg({
   className = '',
 }) {
   const safeVal = String(value || '').trim() || 'BRQ-2026-100001';
-  const pattern = encodeCode128B(safeVal);
+  const pattern = encodeCode128(safeVal);
   const unit = Math.max(1, Math.min(4, Number(barWidth) || 2));
   const quietZone = unit * 10;
 
@@ -65,6 +92,7 @@ export function BarcodeSvg({
       className={className}
       aria-label={`Code128 Barcode ${safeVal}`}
       role="img"
+      shapeRendering="crispEdges"
     >
       <rect width={totalWidth} height={totalHeight} fill="#ffffff" />
       {rects}

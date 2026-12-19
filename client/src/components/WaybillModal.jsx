@@ -47,26 +47,15 @@ export function WaybillCard({ shipment, settings = {} }) {
         </div>
       </div>
 
-      {/* Standard Code-128 Barcode + Optional QR */}
-      <div
-        className={`grid items-center gap-3 border-b-2 border-black p-3.5 ${
-          showQr ? 'grid-cols-1 sm:grid-cols-4' : 'grid-cols-1'
-        }`}
-      >
-        <div className={showQr ? 'sm:col-span-3 flex flex-col items-center' : 'flex flex-col items-center'}>
-          <BarcodeSvg
-            value={shipment.tracking_number}
-            height={barcodeHeight}
-            barWidth={barcodeWidth}
-            showText={showText}
-            className="w-full max-w-md max-h-24"
-          />
-        </div>
-        {showQr && (
-          <div className="flex justify-center sm:justify-end">
-            <QrMatrixSvg value={trackingUrl(shipment.tracking_number)} size={88} />
-          </div>
-        )}
+      {/* Barcode gets the full width: wider bars scan reliably (QR moved next to the COD amount) */}
+      <div className="border-b-2 border-black px-2 py-3">
+        <BarcodeSvg
+          value={shipment.tracking_number}
+          height={barcodeHeight}
+          barWidth={barcodeWidth}
+          showText={showText}
+          className="mx-auto block w-full max-h-28"
+        />
       </div>
 
       {/* Sender & Recipient */}
@@ -138,6 +127,11 @@ export function WaybillCard({ shipment, settings = {} }) {
             {shipment.payment_type === 'cod' ? formatCurrency(shipment.cod_amount) : 'مدفوع مسبقاً'}
           </div>
           <div className="mt-0.5 text-[10px] text-black">شامل مصاريف الشحن</div>
+          {showQr && (
+            <div className="mt-2">
+              <QrMatrixSvg value={trackingUrl(shipment.tracking_number)} size={76} />
+            </div>
+          )}
         </div>
       </div>
 
