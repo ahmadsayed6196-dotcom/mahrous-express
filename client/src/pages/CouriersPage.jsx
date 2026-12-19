@@ -10,7 +10,7 @@ const COURIER_STATUS = {
   off_duty: { label: 'غير متاح', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-400' },
 };
 
-export default function CouriersPage({ zones = [], onDataChanged, companyName }) {
+export default function CouriersPage({ zones = [], onDataChanged, companyName, refreshKey, onSelectShipment }) {
   const [couriers, setCouriers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -274,6 +274,8 @@ export default function CouriersPage({ zones = [], onDataChanged, companyName })
             load(); // refresh "معه حالياً" counts
           }}
           onDataChanged={onDataChanged}
+          refreshKey={refreshKey}
+          onSelectShipment={onSelectShipment}
           onPrintSheet={() => {
             setSheetFor(ordersFor);
             setOrdersFor(null);

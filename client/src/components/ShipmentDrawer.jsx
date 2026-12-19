@@ -83,7 +83,7 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-xs">
       <div className="flex h-full w-full max-w-xl flex-col bg-[#0e121b] border-r border-white/10 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <div>

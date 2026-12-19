@@ -420,7 +420,7 @@ export default function App() {
         )}
 
         {activePage === 'couriers' && (
-          <CouriersPage zones={zones} onDataChanged={bumpRefresh} companyName={settings.company_name} />
+          <CouriersPage zones={zones} onDataChanged={bumpRefresh} companyName={settings.company_name} refreshKey={refreshKey} onSelectShipment={setSelectedShipmentId} />
         )}
 
         {activePage === 'zones' && (
