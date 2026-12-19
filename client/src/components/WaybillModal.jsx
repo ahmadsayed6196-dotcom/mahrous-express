@@ -1,6 +1,9 @@
 import React from 'react';
 import { X, Printer, Zap, AlertTriangle, PackageOpen, ShieldCheck } from 'lucide-react';
 import { BarcodeSvg, QrMatrixSvg } from './BarcodeSvg';
+
+// The QR opens this shipment on the public tracking page of the site the waybill was printed from
+const trackingUrl = (tn) => `${window.location.origin}/track?n=${encodeURIComponent(tn)}`;
 import { formatCurrency, formatDateTime } from '../lib/api';
 
 export function WaybillCard({ shipment, settings = {} }) {
@@ -61,7 +64,7 @@ export function WaybillCard({ shipment, settings = {} }) {
         </div>
         {showQr && (
           <div className="flex justify-center sm:justify-end">
-            <QrMatrixSvg value={shipment.tracking_number} size={82} />
+            <QrMatrixSvg value={trackingUrl(shipment.tracking_number)} size={88} />
           </div>
         )}
       </div>

@@ -170,6 +170,7 @@ export default function App() {
   if (publicTrackMode) {
     return (
       <PublicTrackPage
+        initialTracking={new URLSearchParams(window.location.search).get('n') || ''}
         isLoggedIn={Boolean(user)}
         onBack={() => setPublicTrackMode(false)}
       />

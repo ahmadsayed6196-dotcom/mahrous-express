@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import React from 'react';
 
 // Complete ISO/IEC 15417 Code-128 patterns (indices 0..106)
@@ -85,42 +86,19 @@ export function BarcodeSvg({
   );
 }
 
-// Compact deterministic QR-style verification matrix SVG
-export function QrMatrixSvg({ value = 'BRQ-2026-000000', size = 84 }) {
-  const grid = 17;
+// Real, scannable QR code drawn as SVG squares (prints sharp, no images or HTML injection).
+// Medium error correction so a slightly smudged print still scans.
+export function QrMatrixSvg({ value = '', size = 84 }) {
+  const { modules } = QRCode.create(String(value), { errorCorrectionLevel: 'M' });
+  const n = modules.size;
   const cells = [];
-  let seed = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    seed ^= value.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-
-  const isFinder = (r, c) => {
-    const inCorner = (rr, cc) => rr >= 0 && rr < 5 && cc >= 0 && cc < 5;
-    const drawCorner = (rr, cc) =>
-      rr === 0 || rr === 4 || cc === 0 || cc === 4 || (rr === 2 && cc === 2);
-    if (inCorner(r, c)) return { finder: true, fill: drawCorner(r, c) };
-    if (inCorner(r, grid - 1 - c)) return { finder: true, fill: drawCorner(r, grid - 1 - c) };
-    if (inCorner(grid - 1 - r, c)) return { finder: true, fill: drawCorner(grid - 1 - r, c) };
-    return { finder: false, fill: false };
-  };
-
-  for (let r = 0; r < grid; r++) {
-    for (let c = 0; c < grid; c++) {
-      const f = isFinder(r, c);
-      let fill = f.fill;
-      if (!f.finder) {
-        const hash = Math.abs(Math.imul(seed ^ (r * 31 + c * 17), 2654435761));
-        fill = hash % 11 < 5;
-      }
-      if (fill) {
-        cells.push(<rect key={`${r}-${c}`} x={c + 1} y={r + 1} width={1} height={1} fill="#0f172a" />);
-      }
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (modules.get(r, c)) cells.push(<rect key={`${r}-${c}`} x={c + 2} y={r + 2} width={1.02} height={1.02} fill="#000" />);
     }
   }
-
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${grid + 2} ${grid + 2}`} className="rounded border border-slate-200 bg-white">
+    <svg width={size} height={size} viewBox={`0 0 ${n + 4} ${n + 4}`} shapeRendering="crispEdges" className="rounded border border-slate-200 bg-white" role="img" aria-label={`QR: ${value}`}>
       <rect width="100%" height="100%" fill="#ffffff" />
       {cells}
     </svg>
