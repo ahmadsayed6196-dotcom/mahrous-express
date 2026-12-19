@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X, Printer, AlertTriangle, PackageOpen, ShieldCheck } from 'lucide-react';
 import { BarcodeSvg, QrMatrixSvg } from './BarcodeSvg';
 
@@ -19,36 +20,36 @@ export function WaybillCard({ shipment, settings = {} }) {
     settings.waybill_footer_note || 'يرجى فحص الشحنة قبل التوقيع. شكراً لاختياركم A&A للشحن.';
 
   const sizeClass =
-    settings.waybill_size === 'a6'
+    settings.waybill_size === 'a6' || settings.waybill_size === 'a6x2'
       ? 'max-w-[440px] mx-auto'
       : settings.waybill_size === 'a5'
       ? 'max-w-[580px] mx-auto'
       : 'w-full';
 
   return (
-    <div className={`${sizeClass} waybill-page rounded-xl border-2 border-slate-900 bg-white text-slate-900 overflow-hidden`}>
+    <div className={`${sizeClass} waybill-page rounded-xl border-2 border-black bg-white text-black overflow-hidden`}>
       {/* Header */}
-      <div className="flex items-center justify-between border-b-2 border-slate-900 bg-slate-900 px-4 py-3 text-white">
+      <div className="flex items-center justify-between border-b-2 border-black px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <BrandMark size={36} />
+          <BrandMark size={36} tile={false} mono />
           <div>
             <div className="text-base font-extrabold tracking-tight">{companyName}</div>
-            <div className="text-[10px] text-slate-300">
+            <div className="text-[10px] text-black">
               {companyTagline} {hotline ? `• الخط الساخن ${hotline}` : ''}
             </div>
           </div>
         </div>
         <div className="text-left">
-          <div className="inline-block rounded-lg bg-white px-2.5 py-0.5 text-lg font-black tracking-widest text-slate-900">
+          <div className="inline-block rounded-lg border-2 border-black px-2.5 py-0.5 text-lg font-black tracking-widest">
             {shipment.zone_code || 'EGY'}
           </div>
-          <div className="mt-0.5 text-[10px] text-slate-300">{shipment.zone_name}</div>
+          <div className="mt-0.5 text-[10px] text-black">{shipment.zone_name}</div>
         </div>
       </div>
 
       {/* Standard Code-128 Barcode + Optional QR */}
       <div
-        className={`grid items-center gap-3 border-b-2 border-slate-900 p-3.5 ${
+        className={`grid items-center gap-3 border-b-2 border-black p-3.5 ${
           showQr ? 'grid-cols-1 sm:grid-cols-4' : 'grid-cols-1'
         }`}
       >
@@ -69,79 +70,79 @@ export function WaybillCard({ shipment, settings = {} }) {
       </div>
 
       {/* Sender & Recipient */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 border-b-2 border-slate-900 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-900">
+      <div className="grid grid-cols-1 sm:grid-cols-2 border-b-2 border-black divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-black">
         <div className="p-3.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">بيانات المرسل (التاجر)</div>
-          <div className="text-sm font-bold text-slate-900">{shipment.merchant_store}</div>
-          <div className="mt-1 text-xs text-slate-600">الهاتف: {shipment.merchant_phone || '—'}</div>
-          <div className="mt-0.5 text-[11px] text-slate-600">
+          <div className="text-[10px] font-bold uppercase text-black mb-1">بيانات المرسل (التاجر)</div>
+          <div className="text-sm font-bold text-black">{shipment.merchant_store}</div>
+          <div className="mt-1 text-xs text-black">الهاتف: {shipment.merchant_phone || '—'}</div>
+          <div className="mt-0.5 text-[11px] text-black">
             تاريخ الإصدار: {formatDateTime(shipment.created_at)}
           </div>
         </div>
-        <div className="p-3.5 bg-slate-50/70">
-          <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">بيانات المستلم (العميل)</div>
-          <div className="text-sm font-bold text-slate-900">{shipment.recipient_name}</div>
-          <div className="mt-0.5 text-sm font-bold text-slate-800 tabular-nums" dir="ltr">
+        <div className="p-3.5">
+          <div className="text-[10px] font-bold uppercase text-black mb-1">بيانات المستلم (العميل)</div>
+          <div className="text-sm font-bold text-black">{shipment.recipient_name}</div>
+          <div className="mt-0.5 text-sm font-bold text-black tabular-nums" dir="ltr">
             {shipment.recipient_phone}
             {shipment.recipient_alt_phone ? ` / ${shipment.recipient_alt_phone}` : ''}
           </div>
-          <div className="mt-1 text-xs font-semibold text-slate-700">
+          <div className="mt-1 text-xs font-semibold text-black">
             {shipment.zone_name} — {shipment.recipient_city}
           </div>
-          <div className="mt-0.5 text-xs text-slate-600 leading-relaxed">{shipment.recipient_address}</div>
+          <div className="mt-0.5 text-xs text-black leading-relaxed">{shipment.recipient_address}</div>
         </div>
       </div>
 
       {/* COD Highlight + Package Specs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 border-b-2 border-slate-900 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-900">
+      <div className="grid grid-cols-1 sm:grid-cols-3 border-b-2 border-black divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-black">
         <div className="sm:col-span-2 p-3.5">
-          <div className="text-[10px] font-bold text-slate-500 mb-1">محتوى الشحنة والتعليمات</div>
-          <div className="text-sm font-bold text-slate-900">{shipment.item_description}</div>
+          <div className="text-[10px] font-bold text-black mb-1">محتوى الشحنة والتعليمات</div>
+          <div className="text-sm font-bold text-black">{shipment.item_description}</div>
           <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-            <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-semibold">
+            <span className="rounded border border-black px-2 py-0.5 font-semibold">
               الوزن: {shipment.weight_kg} كجم
             </span>
-            <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-semibold">
+            <span className="rounded border border-black px-2 py-0.5 font-semibold">
               القطع: {shipment.pieces_count}
             </span>
             {shipment.allow_open ? (
-              <span className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded border border-black px-2 py-0.5 font-semibold">
                 <PackageOpen className="h-3 w-3" />
                 مسموح بالفتح
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+              <span className="inline-flex items-center gap-1 rounded border border-black px-2 py-0.5 font-semibold">
                 <ShieldCheck className="h-3 w-3" />
                 ممنوع الفتح
               </span>
             )}
             {shipment.fragile ? (
-              <span className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 font-semibold text-rose-800">
+              <span className="inline-flex items-center gap-1 rounded border-2 border-black px-2 py-0.5 font-extrabold">
                 <AlertTriangle className="h-3 w-3" />
                 قابل للكسر
               </span>
             ) : null}
           </div>
           {shipment.notes ? (
-            <div className="mt-2 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900 border border-amber-200">
+            <div className="mt-2 rounded border border-black px-2 py-1 text-[11px] font-semibold">
               ملاحظات: {shipment.notes}
             </div>
           ) : null}
         </div>
 
-        <div className="p-3.5 flex flex-col items-center justify-center bg-slate-900 text-white text-center">
-          <div className="text-[10px] font-semibold text-slate-300">
+        <div className="p-3.5 flex flex-col items-center justify-center text-center">
+          <div className="text-[10px] font-semibold text-black">
             {shipment.payment_type === 'cod' ? 'المبلغ المطلوب تحصيله (COD)' : 'حالة الدفع'}
           </div>
-          <div className="mt-1 text-xl font-black tabular-nums text-amber-400">
+          <div className="mt-1 rounded-lg border-2 border-black px-3 py-1 text-2xl font-black tabular-nums">
             {shipment.payment_type === 'cod' ? formatCurrency(shipment.cod_amount) : 'مدفوع مسبقاً'}
           </div>
-          <div className="mt-0.5 text-[10px] text-slate-300">شامل مصاريف الشحن</div>
+          <div className="mt-0.5 text-[10px] text-black">شامل مصاريف الشحن</div>
         </div>
       </div>
 
       {/* Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-[10px] text-slate-600 bg-slate-50">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-[10px]">
         <span>{footerNote}</span>
         <span>توقيع المستلم: _________________</span>
       </div>
@@ -153,6 +154,16 @@ export default function WaybillModal({ shipment, shipments, settings = {}, onClo
   const list = Array.isArray(shipments) && shipments.length > 0 ? shipments : shipment ? [shipment] : [];
   if (list.length === 0) return null;
 
+  const pages = list.map((item, i) => (
+    // 'a6x2': two A6 waybills per A4 sheet, new page after every second one
+    <div
+      key={item.id || item.tracking_number}
+      className={settings.waybill_size === 'a6x2' && i % 2 === 0 && i < list.length - 1 ? 'waybill-cut' : 'break-after-page'}
+    >
+      <WaybillCard shipment={item} settings={settings} />
+    </div>
+  ));
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
       <div className="lux-card max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl">
@@ -163,7 +174,7 @@ export default function WaybillModal({ shipment, shipments, settings = {}, onClo
               {list.length > 1 ? `طباعة جماعية لعدد ${list.length} بوليصة شحن` : 'بوليصة الشحن'}
             </h3>
             <p className="text-xs text-slate-400">
-              باركود قياسي Code-128B قابل للمسح الضوئي • مقاس {(settings.waybill_size || 'a6').toUpperCase()}
+              باركود قياسي Code-128B قابل للمسح الضوئي • {settings.waybill_size === 'a6x2' ? 'بوليصتين في ورقة A4' : `مقاس ${(settings.waybill_size || 'a6').toUpperCase()}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -183,15 +194,11 @@ export default function WaybillModal({ shipment, shipments, settings = {}, onClo
           </div>
         </div>
 
-        {/* Printable Waybills (pure crisp white for printing) */}
-        <div id="printable-area" className="bg-slate-200 p-6 space-y-6">
-          {list.map((item) => (
-            <div key={item.id || item.tracking_number} className="break-after-page">
-              <WaybillCard shipment={item} settings={settings} />
-            </div>
-          ))}
-        </div>
+        {/* On-screen preview */}
+        <div className="bg-slate-200 p-6 space-y-6">{pages}</div>
       </div>
+      {/* Printing a scrolling modal breaks pages, so the printer gets a copy placed directly in <body> */}
+      {createPortal(<div className={`print-sheet ${settings.waybill_size === 'a6x2' ? 'waybill-two-up' : ''}`}>{pages}</div>, document.body)}
     </div>
   );
 }

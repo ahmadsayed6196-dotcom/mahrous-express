@@ -122,6 +122,17 @@
     break-after: auto;
     page-break-after: auto;
   }
+  /* first of two waybills on one A4 sheet: dashed line to cut along */
+  .waybill-cut {
+    break-after: avoid;
+    border-bottom: 1px dashed #000;
+    padding-bottom: 3mm;
+    margin-bottom: 3mm;
+  }
+  /* tallest A6 waybill is ~145mm; half an A4 sheet leaves ~136mm, so shrink to keep pairs together */
+  .waybill-two-up .waybill-page {
+    zoom: 0.85;
+  }
   .no-print {
     display: none !important;
   }

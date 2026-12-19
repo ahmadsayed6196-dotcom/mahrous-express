@@ -98,7 +98,7 @@ export function QrMatrixSvg({ value = '', size = 84 }) {
     }
   }
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${n + 4} ${n + 4}`} shapeRendering="crispEdges" className="rounded border border-slate-200 bg-white" role="img" aria-label={`QR: ${value}`}>
+    <svg width={size} height={size} viewBox={`0 0 ${n + 4} ${n + 4}`} shapeRendering="crispEdges" className="bg-white" role="img" aria-label={`QR: ${value}`}>
       <rect width="100%" height="100%" fill="#ffffff" />
       {cells}
     </svg>

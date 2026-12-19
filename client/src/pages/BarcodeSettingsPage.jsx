@@ -193,6 +193,7 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
               <label className="mb-1 block text-xs font-bold text-slate-300">مقاس الطباعة</label>
               <select value={form.waybill_size} onChange={(e) => setForm({ ...form, waybill_size: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm">
                 <option value="a6">A6 حراري (10×15)</option>
+                <option value="a6x2">بوليصتين في ورقة A4</option>
                 <option value="a5">A5 متوسط</option>
                 <option value="a4">A4 كامل</option>
               </select>
