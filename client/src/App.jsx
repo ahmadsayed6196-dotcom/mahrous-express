@@ -30,6 +30,7 @@ import ZonesPage from './pages/ZonesPage';
 import FinancePage from './pages/FinancePage';
 import BarcodeSettingsPage from './pages/BarcodeSettingsPage';
 import AdminsPage from './pages/AdminsPage';
+import DispatchPage from './pages/DispatchPage';
 import SecurityPage from './pages/SecurityPage';
 import ShipmentModal from './components/ShipmentModal';
 import ExcelImportModal from './components/ExcelImportModal';
@@ -224,6 +225,7 @@ export default function App() {
     { id: 'shipments', label: 'الشحنات', icon: Package, roles: ['admin'] },
     { id: 'merchants', label: 'التجار', icon: Store, roles: ['admin'] },
     { id: 'couriers', label: 'المناديب', icon: Truck, roles: ['admin'] },
+    { id: 'dispatch', label: 'التسجيل', icon: ScanBarcode, roles: ['admin'] },
     { id: 'zones', label: 'المحافظات', icon: MapPin, roles: ['admin'] },
     { id: 'finance', label: 'المالية COD', icon: Wallet, roles: ['admin'] },
     { id: 'barcode-settings', label: 'الباركود', icon: ScanBarcode, roles: ['admin'] },
@@ -264,7 +266,7 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActivePage(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-gradient-to-l from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                       : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -417,6 +419,10 @@ export default function App() {
 
         {activePage === 'merchants' && (
           <MerchantsPage zones={zones} onDataChanged={bumpRefresh} />
+        )}
+
+        {activePage === 'dispatch' && (
+          <DispatchPage couriers={couriers} companyName={settings.company_name} refreshKey={refreshKey} onSelectShipment={setSelectedShipmentId} onDataChanged={bumpRefresh} />
         )}
 
         {activePage === 'couriers' && (

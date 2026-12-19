@@ -6,7 +6,8 @@ import StatusBadge from './StatusBadge';
 const DONE = new Set(['delivered', 'returned', 'cancelled']);
 
 // Dispatch: scan or type the tracking numbers of the parcels a courier is taking out; each one is assigned on the spot.
-export default function CourierOrdersModal({ courier, onClose, onDataChanged, onPrintSheet, refreshKey, onSelectShipment }) {
+// `inline`: shown as part of a page (the dispatch page) instead of a popup
+export default function CourierOrdersModal({ courier, onClose, onDataChanged, onPrintSheet, refreshKey, onSelectShipment, inline = false }) {
   const [code, setCode] = useState('');
   const [added, setAdded] = useState([]);
   const [unassigned, setUnassigned] = useState([]);
@@ -86,16 +87,18 @@ export default function CourierOrdersModal({ courier, onClose, onDataChanged, on
   const total = added.reduce((t, s) => t + (s.payment_type === 'cod' ? Number(s.cod_amount) : 0), 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-      <div className="lux-card flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
+    <div className={inline ? '' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs'}>
+      <div className={`lux-card flex w-full flex-col overflow-hidden rounded-2xl ${inline ? '' : 'max-h-[92vh] max-w-4xl'}`}>
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <div>
             <h3 className="text-lg font-extrabold text-white">تسجيل أوردرات على {courier.name}</h3>
             <p className="text-xs text-slate-400">امسح باركود البوليصة أو اكتب رقمها، أو اختار من الشحنات اللي مش مع حد</p>
           </div>
-          <button onClick={onClose} aria-label="إغلاق" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 cursor-pointer">
-            <X className="h-5 w-5" />
-          </button>
+          {!inline && (
+            <button onClick={onClose} aria-label="إغلاق" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 cursor-pointer">
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         <div className="flex gap-1 border-b border-white/10 px-5 pt-3" role="tablist">
