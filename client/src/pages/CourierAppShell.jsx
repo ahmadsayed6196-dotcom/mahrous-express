@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Zap,
   ClipboardList,
   ScanBarcode,
   Wallet,
@@ -27,6 +26,7 @@ import StatusBadge from '../components/StatusBadge';
 import SignaturePad from '../components/SignaturePad';
 import InstallAppButton from '../components/InstallAppButton';
 import NotificationsPrompt from '../components/NotificationsPrompt';
+import BrandMark from '../components/BrandMark';
 
 function buildWhatsAppLink(shipment) {
   const digits = String(shipment.recipient_phone || '').replace(/\D/g, '');
@@ -210,9 +210,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0d111b]/95 backdrop-blur-xl px-4 py-3.5 text-white">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20">
-                <Zap className="h-5 w-5 fill-current" />
-              </div>
+              <BrandMark size={36} className="shrink-0" />
               <div>
                 <div className="text-sm font-black leading-tight">تطبيق A&A للشحن</div>
                 <div className="text-[11px] text-teal-400 font-semibold">{user.name}</div>

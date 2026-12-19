@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { Zap, Store, Truck, Search, Lock, Mail, Sparkles, ShieldCheck } from 'lucide-react';
+import { Store, Truck, Search, Lock, Mail, Sparkles, ShieldCheck } from 'lucide-react';
 import { apiRequest, setToken } from '../lib/api';
 import InstallAppButton from '../components/InstallAppButton';
+import BrandMark from '../components/BrandMark';
 
 const PORTAL_CONFIG = {
   admin: {
     badge: 'لوحة إدارة الشركة',
     title: 'A&A للشحن',
     subtitle: 'تسجيل دخول الإدارة والعمليات',
-    icon: Zap,
+    icon: Store, // admin portal never shows this icon; it uses BrandMark
     accentBox: 'from-amber-400 to-amber-500 text-slate-950',
   },
   merchant: {
@@ -182,9 +183,7 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
       {/* Top Mini Bar */}
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/25">
-            <Zap className="h-6 w-6 fill-current" />
-          </div>
+          <BrandMark size={44} className="shrink-0" />
           <div>
             <h1 className="text-xl font-black tracking-tight text-white">A&A للشحن</h1>
             <p className="text-[11px] text-teal-400 font-semibold">منظومة الشحن الذكي وتحصيل COD</p>

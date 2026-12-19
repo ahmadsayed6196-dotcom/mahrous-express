@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Zap,
   LayoutDashboard,
   Package,
   Store,
@@ -39,6 +38,7 @@ import WaybillModal from './components/WaybillModal';
 import ForcePasswordChange from './components/ForcePasswordChange';
 import TwoFactorSetup from './components/TwoFactorSetup';
 import { unsubscribePush } from './components/NotificationsPrompt';
+import BrandMark from './components/BrandMark';
 
 export default function App() {
   const [portalMode, setPortalMode] = useState(() => {
@@ -160,7 +160,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#080a0f] text-slate-100">
         <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151e] px-6 py-4 shadow-2xl">
-          <Zap className="h-6 w-6 animate-pulse text-amber-400" />
+          <BrandMark size={28} className="animate-pulse" />
           <span className="text-sm font-bold">جاري تشغيل نظام A&A للشحن...</span>
         </div>
       </div>
@@ -246,9 +246,7 @@ export default function App() {
               onClick={() => setActivePage('dashboard')}
               className="flex items-center gap-2.5 text-right cursor-pointer"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20">
-                <Zap className="h-5 w-5 fill-current" />
-              </div>
+              <BrandMark size={40} className="shrink-0 drop-shadow-[0_6px_14px_rgba(245,166,35,0.25)]" />
               <div className="hidden sm:block">
                 <div className="text-base font-black tracking-tight text-white leading-tight">
                   {settings.company_name || 'A&A للشحن'}
@@ -323,7 +321,7 @@ export default function App() {
           <div className="flex w-72 flex-col bg-[#0d111a] border-l border-white/10 text-white p-4">
             <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2">
-                <Zap className="h-5 w-5 text-amber-400 fill-current" />
+                <BrandMark size={24} />
                 <span className="font-black">{settings.company_name || 'A&A للشحن'}</span>
               </div>
               <button onClick={() => setMobileNavOpen(false)} className="p-1.5 text-slate-400">

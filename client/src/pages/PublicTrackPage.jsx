@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Search,
-  Zap,
   Package,
   Truck,
   CheckCircle2,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, formatCurrency, formatDateTime } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
+import BrandMark from '../components/BrandMark';
 
 const STEPS = [
   { key: 'pending', label: 'تم تسجيل الشحنة', icon: Package },
@@ -63,9 +63,7 @@ export default function PublicTrackPage({ onBack, initialTracking = '', isLogged
       <header className="border-b border-white/10 bg-[#0b0e17]/85 backdrop-blur-xl sticky top-0 z-20">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20">
-              <Zap className="h-5 w-5 fill-current" />
-            </div>
+            <BrandMark size={40} className="shrink-0" />
             <div>
               <div className="text-lg font-black text-white">A&A للشحن</div>
               <div className="text-[11px] text-teal-400 font-semibold">تتبع الشحنات المباشر</div>

@@ -1,10 +1,11 @@
 import React from 'react';
-import { X, Printer, Zap, AlertTriangle, PackageOpen, ShieldCheck } from 'lucide-react';
+import { X, Printer, AlertTriangle, PackageOpen, ShieldCheck } from 'lucide-react';
 import { BarcodeSvg, QrMatrixSvg } from './BarcodeSvg';
 
 // The QR opens this shipment on the public tracking page of the site the waybill was printed from
 const trackingUrl = (tn) => `${window.location.origin}/track?n=${encodeURIComponent(tn)}`;
 import { formatCurrency, formatDateTime } from '../lib/api';
+import BrandMark from './BrandMark';
 
 export function WaybillCard({ shipment, settings = {} }) {
   const companyName = settings.company_name || 'A&A للشحن';
@@ -29,9 +30,7 @@ export function WaybillCard({ shipment, settings = {} }) {
       {/* Header */}
       <div className="flex items-center justify-between border-b-2 border-slate-900 bg-slate-900 px-4 py-3 text-white">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-400 text-slate-900">
-            <Zap className="h-5 w-5 fill-current" />
-          </div>
+          <BrandMark size={36} />
           <div>
             <div className="text-base font-extrabold tracking-tight">{companyName}</div>
             <div className="text-[10px] text-slate-300">
