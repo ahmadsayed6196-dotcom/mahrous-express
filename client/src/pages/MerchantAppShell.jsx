@@ -20,6 +20,7 @@ import ShipmentModal from '../components/ShipmentModal';
 import ExcelImportModal from '../components/ExcelImportModal';
 import ShipmentDrawer from '../components/ShipmentDrawer';
 import WaybillModal from '../components/WaybillModal';
+import InstallAppButton from '../components/InstallAppButton';
 
 export default function MerchantAppShell({
   user,
@@ -35,18 +36,9 @@ export default function MerchantAppShell({
   const [selectedShipmentId, setSelectedShipmentId] = useState(null);
   const [waybillList, setWaybillList] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [installPrompt, setInstallPrompt] = useState(null);
 
   const bumpRefresh = () => setRefreshKey((k) => k + 1);
 
-  useEffect(() => {
-    const handler = (e) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
 
   useEffect(() => {
     apiRequest('/api/finance/summary')
@@ -122,6 +114,8 @@ export default function MerchantAppShell({
                 {formatCurrency(financeStats.pending_payout || 0)}
               </div>
             </button>
+
+            <InstallAppButton compact />
 
             <button
               onClick={() => setExcelImportOpen(true)}
@@ -221,18 +215,7 @@ export default function MerchantAppShell({
                 <br />• على <strong>أندرويد / Chrome</strong>: القائمة ⋮ ← "تثبيت التطبيق".
                 <br />• على <strong>آيفون (Safari)</strong>: زر المشاركة ← "إضافة إلى الشاشة الرئيسية".
               </p>
-              {installPrompt && (
-                <button
-                  onClick={async () => {
-                    installPrompt.prompt();
-                    await installPrompt.userChoice;
-                    setInstallPrompt(null);
-                  }}
-                  className="lux-btn-teal w-full rounded-xl py-2.5 text-xs cursor-pointer"
-                >
-                  تثبيت تطبيق التاجر الآن
-                </button>
-              )}
+              <InstallAppButton />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">

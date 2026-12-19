@@ -25,6 +25,7 @@ import {
 import { apiRequest, formatCurrency, formatDateTime } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 import SignaturePad from '../components/SignaturePad';
+import InstallAppButton from '../components/InstallAppButton';
 
 function buildWhatsAppLink(shipment) {
   const digits = String(shipment.recipient_phone || '').replace(/\D/g, '');
@@ -65,16 +66,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
   const streamRef = useRef(null);
   const scanTimerRef = useRef(null);
 
-  const [installPrompt, setInstallPrompt] = useState(null);
 
-  useEffect(() => {
-    const handler = (e) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
 
   function showToast(msg) {
     setToast(msg);
@@ -226,6 +218,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <InstallAppButton compact />
               <button
                 onClick={() => setTab('wallet')}
                 className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-left cursor-pointer"
@@ -583,18 +576,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                   <br />• أندرويد (Chrome): القائمة ⋮ ← "تثبيت التطبيق / إضافة إلى الشاشة الرئيسية".
                   <br />• آيفون (Safari): زر المشاركة ← "إضافة إلى الشاشة الرئيسية".
                 </p>
-                {installPrompt && (
-                  <button
-                    onClick={async () => {
-                      installPrompt.prompt();
-                      await installPrompt.userChoice;
-                      setInstallPrompt(null);
-                    }}
-                    className="lux-btn-teal w-full rounded-xl py-2.5 text-xs cursor-pointer"
-                  >
-                    تثبيت التطبيق الآن
-                  </button>
-                )}
+                <InstallAppButton />
               </div>
 
               <div className="space-y-2">

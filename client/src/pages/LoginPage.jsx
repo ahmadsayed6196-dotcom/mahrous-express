@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Zap, Store, Truck, Search, Lock, Mail, Sparkles } from 'lucide-react';
 import { apiRequest, setToken } from '../lib/api';
+import InstallAppButton from '../components/InstallAppButton';
 
 const PORTAL_CONFIG = {
   admin: {
@@ -144,6 +145,8 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
               دخول سريع بحساب تجريبي ({cfg.defaultEmail})
             </button>
           </form>
+
+          <InstallAppButton />
 
           <div className="flex items-center justify-center gap-4 text-xs text-slate-400">
             <button onClick={onOpenPublicTrack} className="hover:text-white cursor-pointer">
