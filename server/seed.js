@@ -500,6 +500,10 @@ export function seedIfEmpty() {
     }
   }
 
+  // demo shipments that are delivered and collected: record the cash the courier holds
+  db.prepare(
+    "UPDATE shipments SET cash_collected = cod_amount WHERE status = 'delivered' AND cod_collected = 1 AND payment_type = 'cod'"
+  ).run();
   return true;
 }
 

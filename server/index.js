@@ -156,6 +156,12 @@ const STATUS_LABELS = {
   cancelled: 'ملغاة',
 };
 
+const RETURN_REASONS = {
+  evaded: 'العميل تهرب',
+  refused: 'العميل رفض الاستلام',
+  paid_shipping: 'العميل رفض الاستلام ودفع الشحن',
+};
+
 function nowLocal() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -532,10 +538,10 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
         SUM(CASE WHEN status = 'postponed' THEN 1 ELSE 0 END) AS postponed_count,
         SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) AS returned_count,
         SUM(CASE WHEN status = 'delivered' AND payment_type = 'cod' THEN cod_amount ELSE 0 END) AS delivered_cod,
-        SUM(CASE WHEN status = 'delivered' THEN shipping_fee ELSE 0 END) AS shipping_revenue,
-        SUM(CASE WHEN status = 'returned' THEN return_fee ELSE 0 END) AS return_revenue,
+        SUM(CASE WHEN status = 'delivered' OR (status = 'returned' AND return_reason = 'paid_shipping') THEN shipping_fee ELSE 0 END) AS shipping_revenue,
+        SUM(CASE WHEN status = 'returned' AND merchant_net < 0 THEN return_fee ELSE 0 END) AS return_revenue,
         SUM(CASE WHEN status = 'delivered' THEN courier_commission ELSE 0 END) AS total_commissions,
-        SUM(CASE WHEN status = 'delivered' AND cod_collected = 1 AND courier_settled = 0 THEN cod_amount ELSE 0 END) AS courier_unsettled_cod,
+        SUM(CASE WHEN cod_collected = 1 AND courier_settled = 0 THEN cash_collected ELSE 0 END) AS courier_unsettled_cod,
         SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 0 THEN merchant_net ELSE 0 END) AS merchant_pending_balance,
         SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 1 THEN merchant_net ELSE 0 END) AS merchant_paid_balance
       FROM shipments s
@@ -773,6 +779,9 @@ app.post('/api/merchants', requireAuth, requireRole('admin'), (req, res) => {
         String(notes || '').trim()
       );
 
+    if (req.body.charge_return_on_paid_shipping) {
+      db.prepare('UPDATE merchants SET charge_return_on_paid_shipping = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
+    }
     const merchant = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(r.lastInsertRowid));
     res.status(201).json({ merchant });
   } catch (err) {
@@ -796,6 +805,7 @@ app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
     custom_discount,
     status,
     notes,
+    charge_return_on_paid_shipping,
   } = req.body || {};
 
   if (req.body?.password) {
@@ -807,7 +817,8 @@ app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
   db.prepare(
     `UPDATE merchants
      SET store_name = ?, owner_name = ?, phone = ?, address = ?, zone_id = ?,
-         payout_method = ?, payout_account = ?, custom_discount = ?, status = ?, notes = ?
+         payout_method = ?, payout_account = ?, custom_discount = ?, status = ?, notes = ?,
+         charge_return_on_paid_shipping = ?
      WHERE id = ?`
   ).run(
     store_name ?? existing.store_name,
@@ -820,6 +831,7 @@ app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
     custom_discount !== undefined ? Number(custom_discount) : existing.custom_discount,
     status ?? existing.status,
     notes ?? existing.notes,
+    charge_return_on_paid_shipping !== undefined ? (charge_return_on_paid_shipping ? 1 : 0) : existing.charge_return_on_paid_shipping,
     id
   );
 
@@ -840,7 +852,7 @@ app.get('/api/couriers', requireAuth, requireRole('admin'), (_req, res) => {
       `SELECT c.*, z.name AS zone_name, u.email AS login_email,
         (SELECT COUNT(*) FROM shipments s WHERE s.courier_id = c.id AND s.status IN ('picked_up', 'out_for_delivery', 'postponed')) AS active_shipments,
         (SELECT COUNT(*) FROM shipments s WHERE s.courier_id = c.id AND s.status = 'delivered') AS delivered_shipments,
-        (SELECT COALESCE(SUM(s.cod_amount), 0) FROM shipments s WHERE s.courier_id = c.id AND s.status = 'delivered' AND s.cod_collected = 1 AND s.courier_settled = 0) AS cash_in_hand,
+        (SELECT COALESCE(SUM(s.cash_collected), 0) FROM shipments s WHERE s.courier_id = c.id AND s.cod_collected = 1 AND s.courier_settled = 0) AS cash_in_hand,
         (SELECT COALESCE(SUM(s.courier_commission), 0) FROM shipments s WHERE s.courier_id = c.id AND s.status = 'delivered' AND s.courier_settled = 0) AS unpaid_commission
        FROM couriers c
        LEFT JOIN zones z ON z.id = c.zone_id
@@ -1315,9 +1327,15 @@ app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, 
 
 app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courier'), (req, res) => {
   const id = Number(req.params.id);
-  const { status, note, location, signature_data } = req.body || {};
+  const { status, note, location, signature_data, return_reason } = req.body || {};
   if (!STATUS_LABELS[status]) {
     return res.status(400).json({ error: 'حالة الشحنة غير صالحة' });
+  }
+  if (return_reason != null && (status !== 'returned' || !RETURN_REASONS[return_reason])) {
+    return res.status(400).json({ error: 'سبب المرتجع غير صالح' });
+  }
+  if (status === 'returned' && req.user.role === 'courier' && !return_reason) {
+    return res.status(400).json({ error: 'اختر سبب المرتجع' });
   }
 
   const shipment = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
@@ -1341,9 +1359,21 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
   const now = nowLocal();
   const isDelivered = status === 'delivered';
   const isReturned = status === 'returned';
-  const codCollected = isDelivered && shipment.payment_type === 'cod' ? 1 : shipment.cod_collected;
+  const paidShipping = isReturned && return_reason === 'paid_shipping';
+  // Cash the courier now holds for this shipment and must hand over
+  const cashCollected = isDelivered && shipment.payment_type === 'cod'
+    ? Number(shipment.cod_amount)
+    : paidShipping
+    ? Number(shipment.shipping_fee)
+    : isDelivered || isReturned
+    ? 0
+    : shipment.cash_collected;
+  const codCollected = isDelivered || isReturned ? (cashCollected > 0 ? 1 : 0) : shipment.cod_collected;
+  const chargeReturn = paidShipping
+    ? db.prepare('SELECT charge_return_on_paid_shipping AS c FROM merchants WHERE id = ?').get(shipment.merchant_id)?.c === 1
+    : true;
   const merchantNet = isReturned
-    ? -Number(shipment.return_fee)
+    ? (chargeReturn ? -Number(shipment.return_fee) : 0)
     : shipment.payment_type === 'cod'
     ? Number(shipment.cod_amount) - Number(shipment.shipping_fee)
     : -Number(shipment.shipping_fee);
@@ -1352,12 +1382,12 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     isDelivered && shipment.payment_type === 'prepaid'
       ? 1
       : isReturned
-      ? 1
+      ? (paidShipping ? 0 : 1) // the collected shipping fee still has to be handed over
       : shipment.courier_settled;
 
   db.prepare(
     `UPDATE shipments
-     SET status = ?, courier_id = ?, courier_commission = ?, cod_collected = ?, courier_settled = ?, merchant_net = ?,
+     SET status = ?, courier_id = ?, courier_commission = ?, cod_collected = ?, cash_collected = ?, return_reason = ?, courier_settled = ?, merchant_net = ?,
          signature_data = COALESCE(?, signature_data),
          delivered_at = CASE WHEN ? = 1 THEN ? ELSE delivered_at END,
          updated_at = ?
@@ -1367,6 +1397,8 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     assignedCourierId,
     assignedCommission,
     codCollected,
+    cashCollected,
+    isReturned ? return_reason || null : null,
     courierSettled,
     merchantNet,
     signature_data || null,
@@ -1379,6 +1411,10 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
   const defaultNote =
     isDelivered && shipment.payment_type === 'cod'
       ? `تم تسليم الشحنة للعميل وتحصيل مبلغ ${shipment.cod_amount} ج.م بنجاح`
+      : paidShipping
+      ? `${RETURN_REASONS.paid_shipping} — تم تحصيل ${shipment.shipping_fee} ج.م`
+      : isReturned && return_reason
+      ? `مرتجعة: ${RETURN_REASONS[return_reason]}`
       : STATUS_LABELS[status];
 
   db.prepare(
@@ -1388,7 +1424,7 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     id,
     status,
     String(location || shipment.recipient_city || 'المركز الرئيسي').trim(),
-    String(note || defaultNote).trim(),
+    String(note ? (isReturned && return_reason ? `${defaultNote} — ${note}` : note) : defaultNote).trim(),
     req.user.name,
     req.user.role,
     now
@@ -1398,7 +1434,7 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     const m = db.prepare('SELECT user_id FROM merchants WHERE id = ?').get(shipment.merchant_id);
     notifyUser(m?.user_id, {
       title: `تحديث الشحنة ${shipment.tracking_number}`,
-      body: `${STATUS_LABELS[status]} — ${shipment.recipient_name}`,
+      body: `${isReturned && return_reason ? `مرتجعة (${RETURN_REASONS[return_reason]})` : STATUS_LABELS[status]} — ${shipment.recipient_name}`,
       url: '/merchant',
     });
   }
@@ -1431,7 +1467,7 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
         `SELECT
           COALESCE(SUM(CASE WHEN status = 'delivered' AND payment_type = 'cod' THEN cod_amount ELSE 0 END), 0) AS total_cod,
           COALESCE(SUM(CASE WHEN status = 'delivered' THEN shipping_fee ELSE 0 END), 0) AS total_shipping_fees,
-          COALESCE(SUM(CASE WHEN status = 'returned' THEN return_fee ELSE 0 END), 0) AS total_return_fees,
+          COALESCE(SUM(CASE WHEN status = 'returned' AND merchant_net < 0 THEN return_fee ELSE 0 END), 0) AS total_return_fees,
           COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 0 THEN merchant_net ELSE 0 END), 0) AS pending_payout,
           COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 1 THEN merchant_net ELSE 0 END), 0) AS settled_payout
         FROM shipments WHERE merchant_id = ?`
@@ -1448,10 +1484,10 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
     const stats = db
       .prepare(
         `SELECT
-          COALESCE(SUM(CASE WHEN status = 'delivered' AND cod_collected = 1 AND courier_settled = 0 THEN cod_amount ELSE 0 END), 0) AS cash_in_hand,
+          COALESCE(SUM(CASE WHEN cod_collected = 1 AND courier_settled = 0 THEN cash_collected ELSE 0 END), 0) AS cash_in_hand,
           COALESCE(SUM(CASE WHEN status = 'delivered' AND courier_settled = 0 THEN courier_commission ELSE 0 END), 0) AS pending_commission,
           COALESCE(SUM(CASE WHEN status = 'delivered' AND courier_settled = 1 THEN courier_commission ELSE 0 END), 0) AS earned_commission,
-          COUNT(CASE WHEN status = 'delivered' AND cod_collected = 1 AND courier_settled = 0 THEN 1 END) AS unsettled_count
+          COUNT(CASE WHEN cod_collected = 1 AND courier_settled = 0 THEN 1 END) AS unsettled_count
         FROM shipments WHERE courier_id = ?`
       )
       .get(cId);
@@ -1466,10 +1502,10 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
     .prepare(
       `SELECT
         COALESCE(SUM(CASE WHEN status = 'delivered' AND payment_type = 'cod' THEN cod_amount ELSE 0 END), 0) AS total_cod_collected,
-        COALESCE(SUM(CASE WHEN status = 'delivered' AND cod_collected = 1 AND courier_settled = 0 THEN cod_amount ELSE 0 END), 0) AS unremitted_courier_cash,
+        COALESCE(SUM(CASE WHEN cod_collected = 1 AND courier_settled = 0 THEN cash_collected ELSE 0 END), 0) AS unremitted_courier_cash,
         COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 0 THEN merchant_net ELSE 0 END), 0) AS pending_merchant_payouts,
-        COALESCE(SUM(CASE WHEN status = 'delivered' THEN shipping_fee ELSE 0 END), 0) AS gross_shipping_revenue,
-        COALESCE(SUM(CASE WHEN status = 'returned' THEN return_fee ELSE 0 END), 0) AS gross_return_revenue,
+        COALESCE(SUM(CASE WHEN status = 'delivered' OR (status = 'returned' AND return_reason = 'paid_shipping') THEN shipping_fee ELSE 0 END), 0) AS gross_shipping_revenue,
+        COALESCE(SUM(CASE WHEN status = 'returned' AND merchant_net < 0 THEN return_fee ELSE 0 END), 0) AS gross_return_revenue,
         COALESCE(SUM(CASE WHEN status = 'delivered' THEN courier_commission ELSE 0 END), 0) AS total_courier_commissions
       FROM shipments`
     )
@@ -1482,12 +1518,12 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
     .prepare(
       `SELECT c.id, c.name, c.phone, c.vehicle_type,
         COUNT(s.id) AS shipments_count,
-        COALESCE(SUM(s.cod_amount), 0) AS total_cod,
-        COALESCE(SUM(s.courier_commission), 0) AS total_commission,
-        COALESCE(SUM(s.cod_amount), 0) - COALESCE(SUM(s.courier_commission), 0) AS net_handover
+        COALESCE(SUM(s.cash_collected), 0) AS total_cod,
+        COALESCE(SUM(CASE WHEN s.status = 'delivered' THEN s.courier_commission ELSE 0 END), 0) AS total_commission,
+        COALESCE(SUM(s.cash_collected), 0) - COALESCE(SUM(CASE WHEN s.status = 'delivered' THEN s.courier_commission ELSE 0 END), 0) AS net_handover
       FROM couriers c
       JOIN shipments s ON s.courier_id = c.id
-      WHERE s.status = 'delivered' AND s.cod_collected = 1 AND s.courier_settled = 0
+      WHERE s.cod_collected = 1 AND s.courier_settled = 0
       GROUP BY c.id
       ORDER BY total_cod DESC`
     )
@@ -1524,7 +1560,7 @@ app.post('/api/finance/courier-handover', requireAuth, requireRole('admin'), (re
   const shipments = db
     .prepare(
       `SELECT * FROM shipments
-       WHERE courier_id = ? AND status = 'delivered' AND cod_collected = 1 AND courier_settled = 0`
+       WHERE courier_id = ? AND cod_collected = 1 AND courier_settled = 0`
     )
     .all(courier.id);
 
@@ -1532,9 +1568,11 @@ app.post('/api/finance/courier-handover', requireAuth, requireRole('admin'), (re
     return res.status(400).json({ error: 'لا توجد مبالغ تحصيل غير موردة لهذا المندوب' });
   }
 
-  const totalCod = shipments.reduce((sum, s) => sum + Number(s.cod_amount), 0);
+  // cash_collected: the COD of delivered shipments, or the shipping fee a refusing customer paid
+  const totalCod = shipments.reduce((sum, s) => sum + Number(s.cash_collected), 0);
   const totalShipping = shipments.reduce((sum, s) => sum + Number(s.shipping_fee), 0);
-  const totalCommissions = shipments.reduce((sum, s) => sum + Number(s.courier_commission), 0);
+  // commission is earned on deliveries only, as before
+  const totalCommissions = shipments.reduce((sum, s) => sum + (s.status === 'delivered' ? Number(s.courier_commission) : 0), 0);
   const netHandover = totalCod - totalCommissions;
   const ref = generateSettlementRef('courier_handover');
   const now = nowLocal();
@@ -1599,7 +1637,7 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
     0
   );
   const totalReturn = shipments.reduce(
-    (sum, s) => sum + (s.status === 'returned' ? Number(s.return_fee) : 0),
+    (sum, s) => sum + (s.status === 'returned' && Number(s.merchant_net) < 0 ? Number(s.return_fee) : 0),
     0
   );
   const netPayout = shipments.reduce((sum, s) => sum + Number(s.merchant_net), 0);

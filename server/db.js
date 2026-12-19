@@ -187,6 +187,20 @@ export function initSchema() {
     db.exec('ALTER TABLE shipments ADD COLUMN signature_data TEXT;');
   }
 
+  // Safe migration: return reasons + the cash the courier actually collected
+  // (COD on delivery, or only the shipping fee when the customer refuses but pays shipping)
+  if (!db.prepare('PRAGMA table_info(shipments)').all().some((c) => c.name === 'cash_collected')) {
+    db.exec(`
+      ALTER TABLE shipments ADD COLUMN return_reason TEXT;
+      ALTER TABLE shipments ADD COLUMN cash_collected REAL NOT NULL DEFAULT 0;
+      UPDATE shipments SET cash_collected = cod_amount WHERE status = 'delivered' AND cod_collected = 1 AND payment_type = 'cod';
+    `);
+  }
+  if (!db.prepare('PRAGMA table_info(merchants)').all().some((c) => c.name === 'charge_return_on_paid_shipping')) {
+    // per merchant: still charge the return fee when the customer refused but paid shipping
+    db.exec('ALTER TABLE merchants ADD COLUMN charge_return_on_paid_shipping INTEGER NOT NULL DEFAULT 0;');
+  }
+
   // Safe migration: password policy + session revocation columns on users
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('password_changed_at')) {

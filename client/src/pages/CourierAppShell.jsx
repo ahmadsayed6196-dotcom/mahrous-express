@@ -42,6 +42,12 @@ function buildMapsLink(shipment) {
   return `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
 
+const RETURN_CHOICES = [
+  { id: 'evaded', label: 'تهرب', hint: 'العميل مش بيرد أو مش موجود في العنوان' },
+  { id: 'refused', label: 'رفض', hint: 'العميل رفض استلام الشحنة' },
+  { id: 'paid_shipping', label: 'دفع شحن', hint: 'العميل رفض الشحنة ودفع مصاريف الشحن' },
+];
+
 export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
   const [tab, setTab] = useState('tasks');
   const [taskFilter, setTaskFilter] = useState('active');
@@ -166,7 +172,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
     }
   }
 
-  async function updateShipmentStatus(shipment, status, note = '', sig = '') {
+  async function updateShipmentStatus(shipment, status, note = '', sig = '', returnReason) {
     setBusyId(shipment.id);
     try {
       const res = await apiRequest(`/api/shipments/${shipment.id}/status`, {
@@ -176,6 +182,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
           location: shipment.recipient_city,
           note,
           signature_data: sig || undefined,
+          return_reason: returnReason || undefined,
         },
       });
       if (scannedShipment && scannedShipment.id === shipment.id) setScannedShipment(res.shipment);
@@ -185,6 +192,8 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
           ? `تم تسليم البوليصة ${shipment.tracking_number} بنجاح`
           : `تم تحديث حالة ${shipment.tracking_number}`
       );
+    } catch (err) {
+      showToast(err.message);
     } finally {
       setBusyId(null);
     }
@@ -385,8 +394,8 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                               <button
                                 disabled={isBusy}
                                 onClick={() => {
-                                  setReasonModal({ shipment: s, status: 'returned' });
-                                  setReasonText('العميل لا يرد / رفض الاستلام');
+                                  setReasonModal({ shipment: s, status: 'returned', reason: null });
+                                  setReasonText('');
                                 }}
                                 className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/15 py-2.5 text-xs font-bold text-rose-300 cursor-pointer"
                               >
@@ -692,9 +701,38 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
               <h3 className="text-base font-extrabold text-white">
                 {reasonModal.status === 'postponed' ? 'تأجيل الشحنة' : 'تسجيل الشحنة كمرتجع'}
               </h3>
+              {reasonModal.status === 'returned' && (
+                <div className="space-y-2" role="radiogroup" aria-label="سبب المرتجع">
+                  <div className="text-xs font-bold text-slate-300">سبب المرتجع</div>
+                  {RETURN_CHOICES.map((c) => {
+                    const on = reasonModal.reason === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setReasonModal({ ...reasonModal, reason: c.id })}
+                        className={`w-full rounded-xl border p-3 text-right cursor-pointer ${
+                          on ? 'border-amber-400 bg-amber-400/15' : 'border-white/10 bg-white/[0.03] hover:bg-white/5'
+                        }`}
+                      >
+                        <div className={`text-sm font-extrabold ${on ? 'text-amber-300' : 'text-white'}`}>{c.label}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">{c.hint}</div>
+                      </button>
+                    );
+                  })}
+                  {reasonModal.reason === 'paid_shipping' && (
+                    <div className="rounded-xl border border-teal-400/30 bg-teal-400/10 p-3 text-sm font-bold text-teal-200">
+                      حصّل من العميل: {formatCurrency(reasonModal.shipment.shipping_fee)} (مصاريف الشحن)، وهتتضاف لعهدتك.
+                    </div>
+                  )}
+                </div>
+              )}
               <textarea
-                rows={3}
+                rows={reasonModal.status === 'returned' ? 2 : 3}
                 value={reasonText}
+                placeholder={reasonModal.status === 'returned' ? 'ملاحظات (اختياري)' : ''}
                 onChange={(e) => setReasonText(e.target.value)}
                 className="lux-input w-full rounded-xl p-3 text-sm"
               />
@@ -703,12 +741,13 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                   إلغاء
                 </button>
                 <button
+                  disabled={reasonModal.status === 'returned' && !reasonModal.reason}
                   onClick={async () => {
                     const target = reasonModal;
                     setReasonModal(null);
-                    await updateShipmentStatus(target.shipment, target.status, reasonText);
+                    await updateShipmentStatus(target.shipment, target.status, reasonText, '', target.reason);
                   }}
-                  className="flex-1 lux-btn-gold rounded-xl py-2.5 text-xs cursor-pointer"
+                  className="flex-1 lux-btn-gold rounded-xl py-2.5 text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   تأكيد
                 </button>

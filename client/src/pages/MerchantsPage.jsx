@@ -58,6 +58,7 @@ export default function MerchantsPage({ zones = [], onDataChanged }) {
       custom_discount: String(m.custom_discount || 0),
       status: m.status,
       notes: m.notes || '',
+      charge_return_on_paid_shipping: !!m.charge_return_on_paid_shipping,
     });
     setModalOpen(true);
   }
@@ -252,6 +253,19 @@ export default function MerchantsPage({ zones = [], onDataChanged }) {
                     </select>
                   </div>
                 )}
+                <label className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!!form.charge_return_on_paid_shipping}
+                    onChange={(e) => setForm({ ...form, charge_return_on_paid_shipping: e.target.checked })}
+                    className="mt-0.5 accent-amber-400"
+                  />
+                  <span>
+                    <strong className="text-white">يدفع رسوم المرتجع حتى لو العميل دفع الشحن</strong>
+                    <br />
+                    لما العميل يرفض الشحنة ويدفع مصاريف الشحن للمندوب ("دفع شحن"): لو متعلّم، التاجر بيتخصم منه رسوم المرتجع. لو مش متعلّم، التاجر مش بيدفع حاجة.
+                  </span>
+                </label>
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-bold text-slate-300">عنوان الاستلام</label>
                   <input value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" />
