@@ -35,13 +35,13 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
   const previewTracking = useMemo(() => {
     const prefix = (form.barcode_prefix || 'MHR').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MHR';
     const sep = form.barcode_separator ?? '-';
-    const digits = Math.min(10, Math.max(4, Number(form.barcode_digits) || 6));
-    const seq = String(Number(form.barcode_next_seq) || 100001).padStart(digits, '0');
+    const digits = Math.min(10, Math.max(8, Number(form.barcode_digits) || 8));
+    const seq = '48271590736'.slice(0, digits); // example only: real numbers are random
     const parts = [prefix];
     if (form.barcode_include_year === '1') parts.push(String(new Date().getFullYear()));
     parts.push(seq);
     return parts.join(sep);
-  }, [form.barcode_prefix, form.barcode_include_year, form.barcode_separator, form.barcode_digits, form.barcode_next_seq]);
+  }, [form.barcode_prefix, form.barcode_include_year, form.barcode_separator, form.barcode_digits]);
 
   const demoShipment = useMemo(
     () => ({
@@ -142,17 +142,16 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-300">عدد أرقام التسلسل</label>
-              <select value={form.barcode_digits} onChange={(e) => setForm({ ...form, barcode_digits: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm">
-                <option value="5">5 أرقام</option>
-                <option value="6">6 أرقام</option>
-                <option value="7">7 أرقام</option>
+              <label className="mb-1 block text-xs font-bold text-slate-300">عدد الأرقام العشوائية</label>
+              <select value={String(Math.max(8, Number(form.barcode_digits) || 8))} onChange={(e) => setForm({ ...form, barcode_digits: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm">
                 <option value="8">8 أرقام</option>
+                <option value="9">9 أرقام</option>
+                <option value="10">10 أرقام</option>
               </select>
             </div>
-            <div className="col-span-2">
-              <label className="mb-1 block text-xs font-bold text-slate-300">الرقم التسلسلي التالي</label>
-              <input type="number" min="1" value={form.barcode_next_seq} onChange={(e) => setForm({ ...form, barcode_next_seq: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm font-mono" dir="ltr" />
+            <div className="col-span-2 rounded-xl border border-teal-400/25 bg-teal-400/10 p-3 text-[11px] leading-relaxed text-teal-200">
+              أرقام الشحنات الجديدة بتتعمل <strong>عشوائياً</strong> (مش بالترتيب)، عشان محدش يقدر يخمّن أرقام شحنات غيره من رقم بوليصة واحدة.
+              الشحنات القديمة بتفضل بأرقامها.
             </div>
             <div className="flex items-end pb-2">
               <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
@@ -163,7 +162,7 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
           </div>
 
           <div className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-center">
-            <div className="text-[11px] text-amber-200/70">معاينة رقم البوليصة القادمة</div>
+            <div className="text-[11px] text-amber-200/70">شكل رقم البوليصة (مثال، الأرقام الفعلية عشوائية)</div>
             <div className="mt-0.5 font-mono text-lg font-black tracking-widest text-amber-300">{previewTracking}</div>
           </div>
 

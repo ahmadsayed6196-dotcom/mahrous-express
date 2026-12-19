@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -254,31 +255,24 @@ export function calculateShippingFee({ zone, weightKg = 1, customDiscount = 0 })
   return Math.max(0, Math.round((base + extraFee - discount) * 100) / 100);
 }
 
+export const MIN_RANDOM_DIGITS = 8;
+
+// Random digits (crypto-grade) so one waybill doesn't reveal its neighbours' numbers.
+// At least 8 digits (100 million possibilities) so guessing real shipments is impractical.
 export function generateTrackingNumber() {
   const s = getSettings();
   const prefix = (s.barcode_prefix || 'BRQ').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'BRQ';
   const sep = s.barcode_separator !== undefined ? s.barcode_separator : '-';
   const includeYear = s.barcode_include_year === '1' || s.barcode_include_year === 'true';
-  const digits = Math.min(10, Math.max(4, Number(s.barcode_digits) || 6));
-  let seq = Number(s.barcode_next_seq) || 100001;
+  const digits = Math.min(10, Math.max(MIN_RANDOM_DIGITS, Number(s.barcode_digits) || MIN_RANDOM_DIGITS));
+  const exists = db.prepare('SELECT 1 FROM shipments WHERE tracking_number = ?');
 
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const numStr = String(seq).padStart(digits, '0');
-    const parts = [prefix];
-    if (includeYear) parts.push(String(new Date().getFullYear()));
-    parts.push(numStr);
-    const candidate = parts.join(sep);
-
-    const exists = db.prepare('SELECT id FROM shipments WHERE tracking_number = ?').get(candidate);
-    seq += 1;
-    if (!exists) {
-      updateSettings({ barcode_next_seq: String(seq) });
-      return candidate;
-    }
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const num = String(crypto.randomInt(0, 10 ** digits)).padStart(digits, '0');
+    const candidate = [prefix, ...(includeYear ? [String(new Date().getFullYear())] : []), num].join(sep);
+    if (!exists.get(candidate)) return candidate;
   }
-
-  const fallback = `${prefix}${sep}${Date.now().toString().slice(-digits)}`;
-  return fallback;
+  throw new Error('Could not generate a unique tracking number'); // 20 collisions in a row means the space is nearly full
 }
 
 export function generateSettlementRef(type) {
