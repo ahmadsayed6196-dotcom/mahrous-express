@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Truck, Plus, X, Phone, Wallet, MapPin } from 'lucide-react';
+import { Truck, Plus, X, Phone, Wallet, MapPin, Printer } from 'lucide-react';
+import CourierSheetModal from '../components/CourierSheetModal';
 import { apiRequest, formatCurrency } from '../lib/api';
 
 const COURIER_STATUS = {
@@ -8,7 +9,7 @@ const COURIER_STATUS = {
   off_duty: { label: 'غير متاح', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-400' },
 };
 
-export default function CouriersPage({ zones = [], onDataChanged }) {
+export default function CouriersPage({ zones = [], onDataChanged, companyName }) {
   const [couriers, setCouriers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -16,6 +17,7 @@ export default function CouriersPage({ zones = [], onDataChanged }) {
   const [form, setForm] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [sheetFor, setSheetFor] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -155,12 +157,21 @@ export default function CouriersPage({ zones = [], onDataChanged }) {
                     <Phone className="h-3.5 w-3.5 text-slate-500" />
                     {c.phone}
                   </span>
-                  <button
-                    onClick={() => openEdit(c)}
-                    className="rounded-xl border border-white/12 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
-                  >
-                    تعديل
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setSheetFor(c)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      شيت الشحنات
+                    </button>
+                    <button
+                      onClick={() => openEdit(c)}
+                      className="rounded-xl border border-white/12 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+                    >
+                      تعديل
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -246,6 +257,7 @@ export default function CouriersPage({ zones = [], onDataChanged }) {
           </div>
         </div>
       )}
+      {sheetFor && <CourierSheetModal courier={sheetFor} companyName={companyName} onClose={() => setSheetFor(null)} />}
     </div>
   );
 }

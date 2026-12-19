@@ -126,3 +126,29 @@
     display: none !important;
   }
 }
+
+/* Courier sheet: printed from a copy placed directly in <body> (see CourierSheetModal) */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheet) > #root {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block !important;
+  }
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible !important;
+  }
+  .print-sheet thead {
+    display: table-header-group; /* repeat the column titles on every page */
+  }
+  .print-sheet tr {
+    break-inside: avoid;
+  }
+  .print-sheet tfoot {
+    display: table-row-group; /* totals once, at the end */
+  }
+}
