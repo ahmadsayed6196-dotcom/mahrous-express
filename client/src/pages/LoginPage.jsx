@@ -8,7 +8,6 @@ const PORTAL_CONFIG = {
     badge: 'لوحة إدارة الشركة',
     title: 'A&A للشحن',
     subtitle: 'تسجيل دخول الإدارة والعمليات',
-    defaultEmail: 'admin@barq.eg',
     icon: Zap,
     accentBox: 'from-amber-400 to-amber-500 text-slate-950',
   },
@@ -16,7 +15,6 @@ const PORTAL_CONFIG = {
     badge: 'تطبيق التجار والمتاجر',
     title: 'A&A للتاجر',
     subtitle: 'إصدار البوالص، استيراد إكسل، ومتابعة التحصيل',
-    defaultEmail: 'merchant@barq.eg',
     icon: Store,
     accentBox: 'from-teal-400 to-teal-500 text-slate-950',
   },
@@ -24,7 +22,6 @@ const PORTAL_CONFIG = {
     badge: 'تطبيق المناديب الميداني',
     title: 'A&A للمناديب',
     subtitle: 'خط السير، مسح الباركود، وتحصيل COD',
-    defaultEmail: 'courier@barq.eg',
     icon: Truck,
     accentBox: 'from-amber-400 to-amber-500 text-slate-950',
   },
@@ -34,8 +31,8 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
   const cfg = PORTAL_CONFIG[portalMode] || PORTAL_CONFIG.admin;
   const PortalIcon = cfg.icon;
 
-  const [email, setEmail] = useState(cfg.defaultEmail);
-  const [password, setPassword] = useState('123456');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -134,15 +131,6 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
               className={`${portalMode === 'merchant' ? 'lux-btn-teal' : 'lux-btn-gold'} w-full rounded-xl py-3 text-sm transition disabled:opacity-50 cursor-pointer`}
             >
               {loading ? 'جاري الدخول...' : `دخول إلى ${cfg.title}`}
-            </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => doLogin(cfg.defaultEmail, '123456')}
-              className="w-full rounded-xl border border-white/12 bg-white/5 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
-            >
-              دخول سريع بحساب تجريبي ({cfg.defaultEmail})
             </button>
           </form>
 
@@ -260,15 +248,6 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
               className="lux-btn-gold w-full rounded-xl py-3 text-sm transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? 'جاري التحقق...' : 'دخول إلى لوحة الإدارة'}
-            </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => doLogin('admin@barq.eg', '123456')}
-              className="w-full rounded-xl border border-white/12 bg-white/5 py-2.5 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
-            >
-              دخول سريع كمدير النظام (admin@barq.eg)
             </button>
           </form>
         </div>

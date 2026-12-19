@@ -8,6 +8,7 @@ const TYPES = {
   forbidden: { label: 'محاولة وصول بدون صلاحية', cls: 'border-rose-500/30 bg-rose-500/15 text-rose-300' },
   server_error: { label: 'خطأ في الخادم', cls: 'border-violet-400/30 bg-violet-400/15 text-violet-300' },
   bad_request: { label: 'طلب غير صالح', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-300' },
+  track_not_found: { label: 'بحث تتبع برقم غير موجود', cls: 'border-sky-400/30 bg-sky-400/15 text-sky-300' },
 };
 
 export default function SecurityPage() {
@@ -53,7 +54,7 @@ export default function SecurityPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {Object.entries(TYPES).map(([type, t]) => (
           <div key={type} className="lux-card rounded-2xl p-4">
             <div className="text-xs text-slate-400">{t.label}</div>

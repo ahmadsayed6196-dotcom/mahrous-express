@@ -1,7 +1,16 @@
 import crypto from 'node:crypto';
-import { db, logEvent } from './db.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { db, dbPath, logEvent } from './db.js';
 
-const TOKEN_SECRET = process.env.BARQ_SECRET || 'barq-express-local-secret-key-2026';
+// Without BARQ_SECRET, use a random secret kept next to the database (never a value from the source code).
+function loadSecret() {
+  if (process.env.BARQ_SECRET) return process.env.BARQ_SECRET;
+  const file = path.join(path.dirname(dbPath), 'token-secret');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
+  return fs.readFileSync(file, 'utf8').trim();
+}
+const TOKEN_SECRET = loadSecret();
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -43,7 +52,9 @@ export function verifyToken(token) {
       .createHmac('sha256', TOKEN_SECRET)
       .update(`${header}.${body}`)
       .digest('base64url');
-    if (sig !== expected) return null;
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return null;
     return decoded;

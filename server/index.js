@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +31,32 @@ seedIfEmpty();
 const app = express();
 // Railway's edge proxy puts the real client IP last in X-Forwarded-For
 app.set('trust proxy', 1);
-app.use(cors());
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob:",
+      "connect-src 'self'",
+      "worker-src 'self'",
+      "manifest-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+  });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
 app.use(express.json({ limit: '2mb' }));
 
 const STATUS_LABELS = {
@@ -206,21 +230,24 @@ app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
 // =======================
 // Public Tracking Routes
 // =======================
-app.get('/api/public/sample-trackings', (_req, res) => {
-  const samples = db
-    .prepare(
-      `SELECT s.tracking_number, s.status, z.name AS zone_name, m.store_name
-       FROM shipments s
-       JOIN zones z ON z.id = s.zone_id
-       JOIN merchants m ON m.id = s.merchant_id
-       ORDER BY s.id DESC LIMIT 5`
-    )
-    .all();
-  res.json({ samples });
-});
+const MAX_TRACK_MISSES = 30; // unknown tracking numbers per IP in 15 minutes
+
+// "أحمد محمد علي" -> "أحمد م." so a guessed tracking number does not reveal the full name
+function maskName(name) {
+  const parts = String(name || '').trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+}
 
 app.get('/api/public/track/:trackingNumber', (req, res) => {
-  const tn = String(req.params.trackingNumber || '').trim().toUpperCase();
+  const misses = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM security_events WHERE ip = ? AND type = 'track_not_found' AND created_at > datetime('now', 'localtime', '-15 minutes')"
+    )
+    .get(req.ip).n;
+  if (misses >= MAX_TRACK_MISSES) {
+    return res.status(429).json({ error: 'محاولات بحث كثيرة. حاول مرة أخرى بعد 15 دقيقة' });
+  }
+  const tn = String(req.params.trackingNumber || '').trim().toUpperCase().slice(0, 40);
   const s = db
     .prepare(
       `SELECT s.id, s.tracking_number, s.status, s.recipient_name, s.recipient_city,
@@ -238,8 +265,10 @@ app.get('/api/public/track/:trackingNumber', (req, res) => {
     .get(tn);
 
   if (!s) {
+    logEvent('track_not_found', req, { detail: tn });
     return res.status(404).json({ error: 'لم يتم العثور على شحنة بهذا الرقم، يرجى التأكد من رقم التتبع' });
   }
+  s.recipient_name = maskName(s.recipient_name);
 
   const events = db
     .prepare(
@@ -247,7 +276,6 @@ app.get('/api/public/track/:trackingNumber', (req, res) => {
     )
     .all(s.id);
 
-  // Mask recipient name slightly or show first name + initial for privacy while remaining helpful
   res.json({ shipment: { ...s, events } });
 });
 

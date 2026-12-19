@@ -26,15 +26,8 @@ const STEPS = [
 export default function PublicTrackPage({ onBack, initialTracking = '', isLoggedIn }) {
   const [query, setQuery] = useState(initialTracking);
   const [shipment, setShipment] = useState(null);
-  const [samples, setSamples] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    apiRequest('/api/public/sample-trackings')
-      .then((res) => setSamples(res.samples || []))
-      .catch(() => {});
-  }, []);
 
   async function searchTracking(code) {
     const clean = String(code || query).trim();
@@ -126,21 +119,6 @@ export default function PublicTrackPage({ onBack, initialTracking = '', isLogged
             </button>
           </form>
 
-          {samples.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
-              <span className="text-slate-500">أرقام للتجربة:</span>
-              {samples.map((sp) => (
-                <button
-                  key={sp.tracking_number}
-                  type="button"
-                  onClick={() => searchTracking(sp.tracking_number)}
-                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
-                >
-                  {sp.tracking_number}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </section>
 
