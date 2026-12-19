@@ -1277,6 +1277,10 @@ app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, 
   const { courier_id } = req.body || {};
   const shipment = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
   if (!shipment) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  // moving a finished shipment to another courier would move its cash and commission with it
+  if (['delivered', 'returned', 'cancelled'].includes(shipment.status)) {
+    return res.status(400).json({ error: `الشحنة ${shipment.tracking_number} خلصت (${STATUS_LABELS[shipment.status]}) ومينفعش تتسند لمندوب` });
+  }
 
   const cid = courier_id ? Number(courier_id) : null;
   let courier = null;

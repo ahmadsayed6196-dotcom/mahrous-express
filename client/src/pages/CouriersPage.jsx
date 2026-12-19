@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Truck, Plus, X, Phone, Wallet, MapPin, Printer } from 'lucide-react';
+import { Truck, Plus, X, Phone, Wallet, MapPin, Printer, ScanBarcode } from 'lucide-react';
+import CourierOrdersModal from '../components/CourierOrdersModal';
 import CourierSheetModal from '../components/CourierSheetModal';
 import { apiRequest, formatCurrency } from '../lib/api';
 
@@ -18,6 +19,7 @@ export default function CouriersPage({ zones = [], onDataChanged, companyName })
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [sheetFor, setSheetFor] = useState(null);
+  const [ordersFor, setOrdersFor] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -157,7 +159,14 @@ export default function CouriersPage({ zones = [], onDataChanged, companyName })
                     <Phone className="h-3.5 w-3.5 text-slate-500" />
                     {c.phone}
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      onClick={() => setOrdersFor(c)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-400/10 px-3 py-1.5 text-xs font-bold text-teal-300 hover:bg-teal-400/20 cursor-pointer"
+                    >
+                      <ScanBarcode className="h-3.5 w-3.5" />
+                      تسجيل أوردرات
+                    </button>
                     <button
                       onClick={() => setSheetFor(c)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
@@ -256,6 +265,21 @@ export default function CouriersPage({ zones = [], onDataChanged, companyName })
             </form>
           </div>
         </div>
+      )}
+      {ordersFor && (
+        <CourierOrdersModal
+          courier={ordersFor}
+          onClose={() => {
+            setOrdersFor(null);
+            load(); // refresh "معه حالياً" counts
+          }}
+          onDataChanged={onDataChanged}
+          onPrintSheet={() => {
+            setSheetFor(ordersFor);
+            setOrdersFor(null);
+            load();
+          }}
+        />
       )}
       {sheetFor && <CourierSheetModal courier={sheetFor} companyName={companyName} onClose={() => setSheetFor(null)} />}
     </div>
