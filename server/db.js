@@ -134,6 +134,17 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
 
+    CREATE TABLE IF NOT EXISTS security_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      ip TEXT,
+      email TEXT,
+      path TEXT,
+      detail TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_security_events_ip ON security_events(ip, type, created_at);
+
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -233,4 +244,21 @@ export function generateSettlementRef(type) {
   const year = new Date().getFullYear();
   const rand = Math.floor(10000 + Math.random() * 90000);
   return `${prefix}-${year}-${rand}`;
+}
+
+// Security log: failed logins, blocked IPs, forbidden access, server errors. Kept for 90 days.
+export function logEvent(type, req, { email = null, detail = null } = {}) {
+  try {
+    db.prepare('INSERT INTO security_events (type, ip, email, path, detail) VALUES (?, ?, ?, ?, ?)').run(
+      type,
+      req?.ip || null,
+      email ? String(email).slice(0, 200) : null,
+      req ? `${req.method} ${req.originalUrl}`.slice(0, 300) : null,
+      detail ? String(detail).slice(0, 1000) : null
+    );
+    db.prepare("DELETE FROM security_events WHERE created_at < datetime('now', 'localtime', '-90 days')").run();
+  } catch (err) {
+    console.error('logEvent failed', err);
+  }
+  console.warn(`[security] ${type} ip=${req?.ip} ${email || ''} ${detail || ''}`);
 }

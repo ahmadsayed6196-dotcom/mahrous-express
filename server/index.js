@@ -11,6 +11,7 @@ import {
   calculateShippingFee,
   generateTrackingNumber,
   generateSettlementRef,
+  logEvent,
 } from './db.js';
 import {
   hashPassword,
@@ -28,6 +29,8 @@ initSchema();
 seedIfEmpty();
 
 const app = express();
+// Railway's edge proxy puts the real client IP last in X-Forwarded-For
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 
@@ -79,15 +82,27 @@ function getShipmentFull(id) {
 // =======================
 // Auth Routes
 // =======================
+const MAX_LOGIN_FAILS = 10; // per IP in 15 minutes
+
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور' });
   }
+  const recentFails = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM security_events WHERE ip = ? AND type = 'login_failed' AND created_at > datetime('now', 'localtime', '-15 minutes')"
+    )
+    .get(req.ip).n;
+  if (recentFails >= MAX_LOGIN_FAILS) {
+    logEvent('login_blocked', req, { email });
+    return res.status(429).json({ error: 'محاولات دخول خاطئة كثيرة. حاول مرة أخرى بعد 15 دقيقة' });
+  }
   const userRow = db
     .prepare('SELECT * FROM users WHERE lower(email) = lower(?)')
     .get(String(email).trim());
   if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+    logEvent('login_failed', req, { email });
     return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
   }
   if (!userRow.active) {
@@ -1328,6 +1343,29 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
 
   const settlement = db.prepare('SELECT * FROM settlements WHERE id = ?').get(settlementId);
   res.status(201).json({ settlement });
+});
+
+app.get('/api/security-events', requireAuth, requireRole('admin'), (_req, res) => {
+  const events = db.prepare('SELECT * FROM security_events ORDER BY id DESC LIMIT 300').all();
+  const last24h = db
+    .prepare(
+      "SELECT type, COUNT(*) AS n FROM security_events WHERE created_at > datetime('now', 'localtime', '-1 day') GROUP BY type"
+    )
+    .all();
+  const topIps = db
+    .prepare(
+      "SELECT ip, COUNT(*) AS n FROM security_events WHERE type IN ('login_failed', 'login_blocked', 'forbidden') AND created_at > datetime('now', 'localtime', '-1 day') GROUP BY ip ORDER BY n DESC LIMIT 5"
+    )
+    .all();
+  res.json({ events, last24h, topIps });
+});
+
+// Unknown API routes and unexpected server errors
+app.use('/api', (_req, res) => res.status(404).json({ error: 'المسار غير موجود' }));
+app.use('/api', (err, req, res, _next) => {
+  const status = err?.status && err.status < 500 ? err.status : 500;
+  logEvent(status === 500 ? 'server_error' : 'bad_request', req, { email: req.user?.email, detail: err?.stack || String(err) });
+  res.status(status).json({ error: status === 500 ? 'حدث خطأ في الخادم' : 'طلب غير صالح' });
 });
 
 // =======================

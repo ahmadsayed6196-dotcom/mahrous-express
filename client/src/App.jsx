@@ -15,6 +15,7 @@ import {
   ScanBarcode,
   Smartphone,
   ShieldCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import { apiRequest, detectPortalMode, getToken, setToken, ROLE_LABELS } from './lib/api';
 import LoginPage from './pages/LoginPage';
@@ -30,6 +31,7 @@ import ZonesPage from './pages/ZonesPage';
 import FinancePage from './pages/FinancePage';
 import BarcodeSettingsPage from './pages/BarcodeSettingsPage';
 import AdminsPage from './pages/AdminsPage';
+import SecurityPage from './pages/SecurityPage';
 import ShipmentModal from './components/ShipmentModal';
 import ExcelImportModal from './components/ExcelImportModal';
 import ShipmentDrawer from './components/ShipmentDrawer';
@@ -213,6 +215,7 @@ export default function App() {
     { id: 'finance', label: 'المالية COD', icon: Wallet, roles: ['admin'] },
     { id: 'barcode-settings', label: 'الباركود', icon: ScanBarcode, roles: ['admin'] },
     { id: 'admins', label: 'الحسابات', icon: ShieldCheck, roles: ['admin'] },
+    { id: 'security', label: 'الأمان', icon: ShieldAlert, roles: ['admin'] },
   ];
 
   return (
@@ -222,7 +225,7 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden rounded-xl border border-white/10 bg-white/5 p-2 text-slate-200 hover:bg-white/10 cursor-pointer"
+              className="xl:hidden rounded-xl border border-white/10 bg-white/5 p-2 text-slate-200 hover:bg-white/10 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -242,7 +245,7 @@ export default function App() {
             </button>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-1 rounded-2xl border border-white/8 bg-[#121724]/90 p-1">
+          <nav className="hidden xl:flex items-center gap-1 rounded-2xl border border-white/8 bg-[#121724]/90 p-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activePage === item.id;
@@ -268,7 +271,7 @@ export default function App() {
               href="/merchant"
               target="_blank"
               rel="noreferrer"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-teal-400/25 bg-teal-400/10 px-2.5 py-2 text-[11px] font-bold text-teal-300 hover:bg-teal-400/20"
+              className="hidden 2xl:inline-flex items-center gap-1.5 rounded-xl border border-teal-400/25 bg-teal-400/10 px-2.5 py-2 text-[11px] font-bold text-teal-300 hover:bg-teal-400/20"
             >
               <Store className="h-3.5 w-3.5" />
               تطبيق التاجر
@@ -277,7 +280,7 @@ export default function App() {
               href="/courier"
               target="_blank"
               rel="noreferrer"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-2.5 py-2 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20"
+              className="hidden 2xl:inline-flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-2.5 py-2 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20"
             >
               <Smartphone className="h-3.5 w-3.5" />
               تطبيق المندوب
@@ -303,7 +306,7 @@ export default function App() {
       </header>
 
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden bg-black/75 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex xl:hidden bg-black/75 backdrop-blur-xs">
           <div className="flex w-72 flex-col bg-[#0d111a] border-l border-white/10 text-white p-4">
             <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2">
@@ -426,6 +429,7 @@ export default function App() {
         )}
 
         {activePage === 'admins' && <AdminsPage currentUser={user} />}
+        {activePage === 'security' && <SecurityPage />}
       </main>
 
       <ShipmentModal

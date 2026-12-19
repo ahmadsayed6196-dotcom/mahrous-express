@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, logEvent } from './db.js';
 
 const TOKEN_SECRET = process.env.BARQ_SECRET || 'barq-express-local-secret-key-2026';
 
@@ -97,6 +97,7 @@ export function requireAuth(req, res, next) {
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
+      logEvent('forbidden', req, { email: req.user?.email, detail: `role=${req.user?.role}` });
       return res.status(403).json({ error: 'ليس لديك صلاحية لتنفيذ هذا الإجراء' });
     }
     next();
