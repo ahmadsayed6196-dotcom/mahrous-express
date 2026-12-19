@@ -146,6 +146,16 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+const MAX_COD = 1_000_000; // ج.م per shipment
+const clampNum = (v, min, max, dflt) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(max, Math.max(min, n)) : dflt;
+};
+const codError = (v) => {
+  const n = Number(v || 0);
+  return Number.isFinite(n) && n >= 0 && n <= MAX_COD ? null : `مبلغ التحصيل لازم يكون رقم من 0 لحد ${MAX_COD.toLocaleString('en')} ج.م`;
+};
+
 const STATUS_LABELS = {
   pending: 'جديدة - بانتظار الاستلام',
   picked_up: 'تم الاستلام من التاجر',
@@ -156,6 +166,10 @@ const STATUS_LABELS = {
   returned: 'مرتجعة',
   cancelled: 'ملغاة',
 };
+
+const COURIER_STATUSES = new Set(['picked_up', 'out_for_delivery', 'postponed', 'delivered', 'returned']);
+// the signature pad sends a PNG data URL; anything else (links, huge blobs) is refused
+const SIGNATURE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{1,700000}$/;
 
 const RETURN_REASONS = {
   evaded: 'العميل تهرب',
@@ -201,6 +215,7 @@ function getShipmentFull(id) {
 // Auth Routes
 // =======================
 const MAX_LOGIN_FAILS = 10; // per IP in 15 minutes
+const DUMMY_HASH = hashPassword('timing-equaliser');
 
 app.post('/api/auth/login', (req, res) => {
   const { email, password } = req.body || {};
@@ -223,7 +238,8 @@ app.post('/api/auth/login', (req, res) => {
   const userRow = db
     .prepare('SELECT * FROM users WHERE lower(email) = lower(?)')
     .get(String(email).trim());
-  if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+  // verify against a dummy hash when the email is unknown, so timing doesn't reveal which emails exist
+  if (!verifyPassword(password, userRow?.password_hash || DUMMY_HASH) || !userRow) {
     logEvent('login_failed', req, { email });
     return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
   }
@@ -1118,11 +1134,15 @@ app.post('/api/shipments/bulk', requireAuth, requireRole('admin', 'merchant'), (
       return;
     }
 
-    const weightKg = Math.max(0.1, Number(row.weight_kg) || 1);
-    const piecesCount = Math.max(1, Number(row.pieces_count) || 1);
+    const weightKg = clampNum(row.weight_kg, 0.1, 1000, 1);
+    const piecesCount = Math.round(clampNum(row.pieces_count, 1, 1000, 1));
     const rawPay = String(row.payment_type || 'cod').toLowerCase();
     const paymentType = rawPay === 'prepaid' || rawPay.includes('مدفوع') ? 'prepaid' : 'cod';
-    const codAmount = paymentType === 'cod' ? Math.max(0, Number(row.cod_amount) || 0) : 0;
+    if (codError(row.cod_amount)) {
+      errors.push({ row: lineNo, reason: codError(row.cod_amount) });
+      return;
+    }
+    const codAmount = paymentType === 'cod' ? Number(row.cod_amount) || 0 : 0;
     const shippingFee = calculateShippingFee({
       zone,
       weightKg,
@@ -1201,9 +1221,10 @@ app.post('/api/shipments', requireAuth, requireRole('admin', 'merchant'), (req, 
   const zone = db.prepare('SELECT * FROM zones WHERE id = ?').get(Number(body.zone_id));
   if (!merchant || !zone) return res.status(400).json({ error: 'التاجر أو المنطقة غير صالحة' });
 
-  const weightKg = Math.max(0.1, Number(body.weight_kg) || 1);
+  const weightKg = clampNum(body.weight_kg, 0.1, 1000, 1);
   const paymentType = body.payment_type === 'prepaid' ? 'prepaid' : 'cod';
-  const codAmount = paymentType === 'cod' ? Math.max(0, Number(body.cod_amount) || 0) : 0;
+  if (codError(body.cod_amount)) return res.status(400).json({ error: codError(body.cod_amount) });
+  const codAmount = paymentType === 'cod' ? Number(body.cod_amount) || 0 : 0;
   const shippingFee = calculateShippingFee({
     zone,
     weightKg,
@@ -1243,7 +1264,7 @@ app.post('/api/shipments', requireAuth, requireRole('admin', 'merchant'), (req, 
       String(body.recipient_address).trim(),
       String(body.item_description).trim(),
       weightKg,
-      Math.max(1, Number(body.pieces_count) || 1),
+      Math.round(clampNum(body.pieces_count, 1, 1000, 1)),
       body.fragile ? 1 : 0,
       body.allow_open !== undefined ? (body.allow_open ? 1 : 0) : 1,
       String(body.notes || '').trim(),
@@ -1291,7 +1312,7 @@ app.put('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
   const money = (k) => {
     if (b[k] === undefined || b[k] === '') return null;
     const v = Number(b[k]);
-    if (!Number.isFinite(v) || v < 0) throw new Error('المبالغ لازم تكون أرقام موجبة');
+    if (!Number.isFinite(v) || v < 0 || v > MAX_COD) throw new Error('المبالغ لازم تكون أرقام موجبة ومعقولة');
     return v;
   };
   let f;
@@ -1299,7 +1320,7 @@ app.put('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
     const zone = b.zone_id !== undefined ? db.prepare('SELECT * FROM zones WHERE id = ?').get(Number(b.zone_id)) : null;
     if (b.zone_id !== undefined && !zone) throw new Error('المنطقة غير صالحة');
     const paymentType = b.payment_type === undefined ? old.payment_type : b.payment_type === 'prepaid' ? 'prepaid' : 'cod';
-    const weightKg = b.weight_kg !== undefined ? Math.max(0.1, Number(b.weight_kg) || 1) : old.weight_kg;
+    const weightKg = b.weight_kg !== undefined ? clampNum(b.weight_kg, 0.1, 1000, 1) : old.weight_kg;
     const zoneChanged = zone && zone.id !== old.zone_id;
     const merchant = db.prepare('SELECT custom_discount FROM merchants WHERE id = ?').get(old.merchant_id);
     // shipping fee: the admin's price if given, else recalculated when area or weight changed, else unchanged
@@ -1320,7 +1341,7 @@ app.put('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
       recipient_address: text('recipient_address', true),
       item_description: text('item_description', true),
       weight_kg: weightKg,
-      pieces_count: b.pieces_count !== undefined ? Math.max(1, Number(b.pieces_count) || 1) : old.pieces_count,
+      pieces_count: b.pieces_count !== undefined ? Math.round(clampNum(b.pieces_count, 1, 1000, 1)) : old.pieces_count,
       fragile: b.fragile !== undefined ? (b.fragile ? 1 : 0) : old.fragile,
       allow_open: b.allow_open !== undefined ? (b.allow_open ? 1 : 0) : old.allow_open,
       notes: text('notes'),
@@ -1473,6 +1494,22 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
 
   if (req.user.role === 'courier' && shipment.courier_id && shipment.courier_id !== req.user.courier_id) {
     return res.status(403).json({ error: 'هذه الشحنة مسندة لمندوب آخر' });
+  }
+  if (req.user.role === 'courier') {
+    if (!COURIER_STATUSES.has(status)) {
+      return res.status(403).json({ error: 'المندوب مش مسموح له يحط الحالة دي' });
+    }
+    // a finished shipment is final for the courier: flipping delivered -> returned would hide collected cash
+    if (['delivered', 'returned', 'cancelled'].includes(shipment.status)) {
+      return res.status(403).json({ error: 'الشحنة دي اتقفلت. لو فيه غلط، كلّم الإدارة تعدّلها' });
+    }
+    // an unassigned shipment can only be picked up by scanning, not jumped straight to delivered/returned
+    if (!shipment.courier_id && !['picked_up', 'out_for_delivery'].includes(status)) {
+      return res.status(403).json({ error: 'استلم الشحنة الأول قبل ما تغيّر حالتها' });
+    }
+  }
+  if (signature_data != null && !SIGNATURE_RE.test(String(signature_data))) {
+    return res.status(400).json({ error: 'التوقيع غير صالح' });
   }
   // Changing the status would rewrite money that was already paid out / handed over
   if (shipment.merchant_settled || shipment.courier_settlement_id) {

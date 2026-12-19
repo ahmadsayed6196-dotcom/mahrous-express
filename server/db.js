@@ -296,8 +296,11 @@ export function generateTrackingNumber() {
 export function generateSettlementRef(type) {
   const prefix = type === 'courier_handover' ? 'CHV' : 'MPY';
   const year = new Date().getFullYear();
-  const rand = Math.floor(10000 + Math.random() * 90000);
-  return `${prefix}-${year}-${rand}`;
+  const taken = db.prepare('SELECT 1 FROM settlements WHERE reference_no = ?');
+  for (;;) {
+    const ref = `${prefix}-${year}-${crypto.randomInt(10000, 100000)}`;
+    if (!taken.get(ref)) return ref; // reference_no is UNIQUE: a repeat would crash the payout
+  }
 }
 
 // Security log: failed logins, blocked IPs, forbidden access, server errors. Kept for 90 days.
