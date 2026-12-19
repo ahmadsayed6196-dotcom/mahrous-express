@@ -84,6 +84,7 @@ const AUDIT_ACTIONS = {
   'PATCH /api/shipments/:id/assign': 'إسناد شحنة لمندوب',
   'PATCH /api/shipments/:id/status': 'تغيير حالة شحنة',
   'DELETE /api/shipments/:id': 'حذف شحنة',
+  'PUT /api/shipments/:id': 'تعديل بيانات وسعر شحنة',
   'POST /api/finance/courier-handover': 'استلام عهدة نقدية من مندوب',
   'POST /api/finance/merchant-payout': 'تحويل مستحقات تاجر',
 };
@@ -1270,6 +1271,104 @@ app.post('/api/shipments', requireAuth, requireRole('admin', 'merchant'), (req, 
   );
 
   res.status(201).json({ shipment: getShipmentFull(shipmentId) });
+});
+
+// Edit a shipment's details and prices (admin). Money is recomputed for its current status.
+app.put('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const old = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
+  if (!old) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  if (old.merchant_settled || old.courier_settlement_id) {
+    return res.status(400).json({ error: 'لا يمكن تعديل الشحنة دي لأنها اتسوّت مالياً (اتحاسب عليها التاجر أو المندوب)' });
+  }
+  const b = req.body || {};
+  const text = (k, required) => {
+    if (b[k] === undefined) return old[k];
+    const v = String(b[k] ?? '').trim();
+    if (required && !v) throw new Error('يرجى استكمال بيانات المستلم والعنوان ووصف الشحنة');
+    return v;
+  };
+  const money = (k) => {
+    if (b[k] === undefined || b[k] === '') return null;
+    const v = Number(b[k]);
+    if (!Number.isFinite(v) || v < 0) throw new Error('المبالغ لازم تكون أرقام موجبة');
+    return v;
+  };
+  let f;
+  try {
+    const zone = b.zone_id !== undefined ? db.prepare('SELECT * FROM zones WHERE id = ?').get(Number(b.zone_id)) : null;
+    if (b.zone_id !== undefined && !zone) throw new Error('المنطقة غير صالحة');
+    const paymentType = b.payment_type === undefined ? old.payment_type : b.payment_type === 'prepaid' ? 'prepaid' : 'cod';
+    const weightKg = b.weight_kg !== undefined ? Math.max(0.1, Number(b.weight_kg) || 1) : old.weight_kg;
+    const zoneChanged = zone && zone.id !== old.zone_id;
+    const merchant = db.prepare('SELECT custom_discount FROM merchants WHERE id = ?').get(old.merchant_id);
+    // shipping fee: the admin's price if given, else recalculated when area or weight changed, else unchanged
+    const shippingFee =
+      money('shipping_fee') ??
+      (zoneChanged || weightKg !== old.weight_kg
+        ? calculateShippingFee({ zone: zone || db.prepare('SELECT * FROM zones WHERE id = ?').get(old.zone_id), weightKg, customDiscount: merchant?.custom_discount })
+        : old.shipping_fee);
+    const returnFee = money('return_fee') ?? (zoneChanged ? Number(zone.return_fee) || 0 : old.return_fee);
+    const cod = money('cod_amount'); // validated even when prepaid ignores it
+    const codAmount = paymentType === 'cod' ? cod ?? old.cod_amount : 0;
+    f = {
+      zone_id: zone ? zone.id : old.zone_id,
+      recipient_name: text('recipient_name', true),
+      recipient_phone: text('recipient_phone', true),
+      recipient_alt_phone: text('recipient_alt_phone') || null,
+      recipient_city: text('recipient_city') || (zone ? zone.name : old.recipient_city),
+      recipient_address: text('recipient_address', true),
+      item_description: text('item_description', true),
+      weight_kg: weightKg,
+      pieces_count: b.pieces_count !== undefined ? Math.max(1, Number(b.pieces_count) || 1) : old.pieces_count,
+      fragile: b.fragile !== undefined ? (b.fragile ? 1 : 0) : old.fragile,
+      allow_open: b.allow_open !== undefined ? (b.allow_open ? 1 : 0) : old.allow_open,
+      notes: text('notes'),
+      payment_type: paymentType,
+      cod_amount: codAmount,
+      shipping_fee: shippingFee,
+      return_fee: returnFee,
+    };
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  // Same money rules as the status update, applied to the current status
+  let merchantNet;
+  let cash = old.cash_collected;
+  if (old.status === 'returned') {
+    merchantNet = old.merchant_net < 0 ? -f.return_fee : 0; // keeps "merchant charged or not" as decided at return time
+    if (old.return_reason === 'paid_shipping') cash = f.shipping_fee;
+  } else {
+    merchantNet = f.payment_type === 'cod' ? f.cod_amount - f.shipping_fee : -f.shipping_fee;
+    if (old.status === 'delivered') cash = f.payment_type === 'cod' ? f.cod_amount : 0;
+  }
+
+  db.prepare(
+    `UPDATE shipments SET zone_id = ?, recipient_name = ?, recipient_phone = ?, recipient_alt_phone = ?, recipient_city = ?,
+       recipient_address = ?, item_description = ?, weight_kg = ?, pieces_count = ?, fragile = ?, allow_open = ?, notes = ?,
+       payment_type = ?, cod_amount = ?, shipping_fee = ?, return_fee = ?, merchant_net = ?, cash_collected = ?,
+       cod_collected = CASE WHEN ? > 0 THEN cod_collected ELSE 0 END, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    f.zone_id, f.recipient_name, f.recipient_phone, f.recipient_alt_phone, f.recipient_city,
+    f.recipient_address, f.item_description, f.weight_kg, f.pieces_count, f.fragile, f.allow_open, f.notes,
+    f.payment_type, f.cod_amount, f.shipping_fee, f.return_fee, merchantNet, cash,
+    cash, nowLocal(), id
+  );
+
+  // History line listing what changed
+  const LABELS = { recipient_name: 'اسم المستلم', recipient_phone: 'الهاتف', recipient_alt_phone: 'هاتف بديل', recipient_city: 'المدينة', recipient_address: 'العنوان', item_description: 'المحتوى', weight_kg: 'الوزن', pieces_count: 'القطع', payment_type: 'طريقة الدفع', cod_amount: 'التحصيل', shipping_fee: 'مصاريف الشحن', return_fee: 'رسوم المرتجع', zone_id: 'المحافظة', notes: 'الملاحظات', fragile: 'قابل للكسر', allow_open: 'مسموح بالفتح' };
+  const changes = Object.keys(LABELS)
+    .filter((k) => String(old[k] ?? '') !== String(f[k] ?? ''))
+    .map((k) => (['cod_amount', 'shipping_fee', 'return_fee'].includes(k) ? `${LABELS[k]} من ${old[k]} إلى ${f[k]}` : LABELS[k]));
+  if (changes.length) {
+    db.prepare(
+      `INSERT INTO shipment_events (shipment_id, status, location, note, actor_name, actor_role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, old.returned_to_merchant_at ? 'returned_to_merchant' : old.status, 'لوحة الإدارة', `تعديل بيانات الشحنة — ${changes.join('، ')}`, req.user.name, req.user.role, nowLocal());
+  }
+  res.json({ shipment: getShipmentFull(id), changes });
 });
 
 app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, res) => {

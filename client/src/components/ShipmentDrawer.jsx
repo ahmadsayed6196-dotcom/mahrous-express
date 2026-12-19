@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Printer, Phone, MapPin, Package, Truck, Clock, UserCheck, CheckCircle2 } from 'lucide-react';
+import { X, Printer, Phone, MapPin, Package, Truck, Clock, UserCheck, CheckCircle2, Pencil } from 'lucide-react';
+import ShipmentModal from './ShipmentModal';
 import { apiRequest, formatCurrency, formatDateTime, STATUS_META, displayStatus } from '../lib/api';
 import StatusBadge from './StatusBadge';
 
@@ -9,6 +10,8 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
   const [returnReason, setReturnReason] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editZones, setEditZones] = useState([]);
   const [location, setLocation] = useState('');
   const [courierId, setCourierId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,6 +96,18 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
             </h3>
           </div>
           <div className="flex items-center gap-2">
+            {shipment && user?.role === 'admin' && !settled && (
+              <button
+                onClick={async () => {
+                  setEditZones((await apiRequest('/api/zones')).zones || []);
+                  setEditing(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                <Pencil className="h-4 w-4" />
+                تعديل البيانات والسعر
+              </button>
+            )}
             {shipment && (
               <button
                 onClick={() => onPrintWaybill?.(shipment)}
@@ -272,6 +287,20 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
           )}
         </div>
       </div>
+      {editing && shipment && (
+        <ShipmentModal
+          open
+          shipment={shipment}
+          user={user}
+          zones={editZones}
+          onClose={() => setEditing(false)}
+          onSaved={(updated) => {
+            setShipment(updated);
+            setMsg('تم حفظ تعديلات الشحنة وتسجيلها في سجل الحركات');
+            onUpdated?.();
+          }}
+        />
+      )}
     </div>
   );
 }

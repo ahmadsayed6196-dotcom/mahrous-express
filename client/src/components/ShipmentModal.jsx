@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { X, PackagePlus, Calculator } from 'lucide-react';
 import { apiRequest, formatCurrency } from '../lib/api';
 
-export default function ShipmentModal({ open, onClose, onCreated, user, zones = [], merchants = [], couriers = [] }) {
-  const [form, setForm] = useState({
+// `shipment` given = edit that shipment (admin): same form, prefilled, plus a manual shipping price
+export default function ShipmentModal({ open, onClose, onCreated, onSaved, shipment, user, zones = [], merchants = [], couriers = [] }) {
+  const editing = !!shipment;
+  const [form, setForm] = useState(() => editing ? fromShipment(shipment) : {
     merchant_id: user?.role === 'merchant' ? String(user.merchant_id) : merchants[0]?.id ? String(merchants[0].id) : '',
     zone_id: zones[0]?.id ? String(zones[0].id) : '',
     courier_id: '',
@@ -61,11 +63,16 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
         pieces_count: Number(form.pieces_count) || 1,
         cod_amount: form.payment_type === 'cod' ? Number(form.cod_amount) || 0 : 0,
       };
-      const { shipment } = await apiRequest('/api/shipments', {
-        method: 'POST',
-        body: payload,
-      });
-      onCreated?.(shipment);
+      if (editing) {
+        const res = await apiRequest(`/api/shipments/${shipment.id}`, {
+          method: 'PUT',
+          body: { ...payload, shipping_fee: Number(form.shipping_fee), return_fee: Number(form.return_fee) },
+        });
+        onSaved?.(res.shipment);
+      } else {
+        const res = await apiRequest('/api/shipments', { method: 'POST', body: payload });
+        onCreated?.(res.shipment);
+      }
       onClose();
     } catch (err) {
       setError(err.message);
@@ -83,8 +90,8 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
               <PackagePlus className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-lg font-extrabold text-white">إضافة شحنة وإصدار بوليصة جديدة</h3>
-              <p className="text-xs text-slate-400">يتم توليد رقم التتبع وحساب تكلفة الشحن تلقائياً</p>
+              <h3 className="text-lg font-extrabold text-white">{editing ? `تعديل الشحنة ${shipment.tracking_number}` : 'إضافة شحنة وإصدار بوليصة جديدة'}</h3>
+              <p className="text-xs text-slate-400">{editing ? `${shipment.merchant_store} — التعديل بيتسجّل في تاريخ الشحنة` : 'يتم توليد رقم التتبع وحساب تكلفة الشحن تلقائياً'}</p>
             </div>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
@@ -100,7 +107,7 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {user?.role === 'admin' && (
+            {user?.role === 'admin' && !editing && (
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-300">التاجر / المتجر *</label>
                 <select required value={form.merchant_id} onChange={(e) => setField('merchant_id', e.target.value)} className="lux-input w-full rounded-xl px-3.5 py-2.5 text-sm">
@@ -122,7 +129,7 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
               </select>
             </div>
 
-            {user?.role === 'admin' && (
+            {user?.role === 'admin' && !editing && (
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-xs font-bold text-slate-300">إسناد لمندوب (اختياري)</label>
                 <select value={form.courier_id} onChange={(e) => setField('courier_id', e.target.value)} className="lux-input w-full rounded-xl px-3.5 py-2.5 text-sm">
@@ -208,6 +215,25 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
             <input type="text" placeholder="مثال: الاتصال قبل الوصول بنصف ساعة..." value={form.notes} onChange={(e) => setField('notes', e.target.value)} className="lux-input w-full rounded-xl px-3.5 py-2 text-sm" />
           </div>
 
+          {editing && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-amber-200">مصاريف الشحن (ج.م)</label>
+                <input type="number" min="0" step="0.5" required value={form.shipping_fee} onChange={(e) => setField('shipping_fee', e.target.value)} className="lux-input w-full rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-amber-200">رسوم المرتجع (ج.م)</label>
+                <input type="number" min="0" step="0.5" required value={form.return_fee} onChange={(e) => setField('return_fee', e.target.value)} className="lux-input w-full rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div className="flex items-end">
+                <button type="button" onClick={() => setForm((f) => ({ ...f, shipping_fee: String(estimatedFee), return_fee: String(selectedZone?.return_fee ?? f.return_fee) }))} className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer">
+                  احسبهم من سعر المحافظة ({formatCurrency(estimatedFee)})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!editing && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-400/30 bg-teal-400/10 px-4 py-3">
             <div className="flex items-center gap-2 text-teal-200">
               <Calculator className="h-4 w-4 text-teal-400" />
@@ -226,16 +252,42 @@ export default function ShipmentModal({ open, onClose, onCreated, user, zones = 
             </div>
           </div>
 
+          )}
+
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
             <button type="button" onClick={onClose} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/5 cursor-pointer">
               إلغاء
             </button>
             <button type="submit" disabled={saving} className="lux-btn-gold rounded-xl px-6 py-2.5 text-sm disabled:opacity-50 cursor-pointer">
-              {saving ? 'جاري الإنشاء...' : 'حفظ وإصدار البوليصة'}
+              {saving ? 'جاري الحفظ...' : editing ? 'حفظ التعديلات' : 'حفظ وإصدار البوليصة'}
             </button>
           </div>
         </form>
       </div>
     </div>
   );
+}
+
+function fromShipment(s) {
+  const str = (v) => (v === null || v === undefined ? '' : String(v));
+  return {
+    merchant_id: str(s.merchant_id),
+    zone_id: str(s.zone_id),
+    courier_id: str(s.courier_id),
+    recipient_name: str(s.recipient_name),
+    recipient_phone: str(s.recipient_phone),
+    recipient_alt_phone: str(s.recipient_alt_phone),
+    recipient_city: str(s.recipient_city),
+    recipient_address: str(s.recipient_address),
+    item_description: str(s.item_description),
+    weight_kg: str(s.weight_kg),
+    pieces_count: str(s.pieces_count),
+    payment_type: s.payment_type,
+    cod_amount: str(s.cod_amount),
+    fragile: !!s.fragile,
+    allow_open: !!s.allow_open,
+    notes: str(s.notes),
+    shipping_fee: str(s.shipping_fee),
+    return_fee: str(s.return_fee),
+  };
 }
