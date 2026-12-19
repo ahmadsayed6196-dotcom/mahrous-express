@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ShieldAlert, RefreshCw, DatabaseBackup } from 'lucide-react';
 import { apiRequest, getToken } from '../lib/api';
 import NotificationsPrompt from '../components/NotificationsPrompt';
+import AuditLog from '../components/AuditLog';
 
 const TYPES = {
   login_failed: { label: 'دخول فاشل', cls: 'border-amber-400/30 bg-amber-400/15 text-amber-300' },
@@ -33,6 +34,7 @@ export default function SecurityPage() {
   }, []);
 
   const [backingUp, setBackingUp] = useState(false);
+  const [view, setView] = useState('security');
 
   async function downloadBackup() {
     setBackingUp(true);
@@ -58,8 +60,8 @@ export default function SecurityPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-white">سجل الأمان والأخطاء</h1>
-          <p className="mt-0.5 text-sm text-slate-400">محاولات الدخول الخاطئة، محاولات الوصول بدون صلاحية، وأخطاء الخادم (آخر 90 يوم)</p>
+          <h1 className="text-2xl font-black text-white">الأمان والسجلات</h1>
+          <p className="mt-0.5 text-sm text-slate-400">محاولات الدخول الخاطئة، أخطاء الخادم، وكل عمليات المديرين</p>
         </div>
         <div className="flex flex-wrap gap-2">
         <button onClick={downloadBackup} disabled={backingUp} className="lux-btn-teal inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm cursor-pointer">
@@ -73,6 +75,24 @@ export default function SecurityPage() {
         </div>
       </div>
 
+      <div className="inline-flex rounded-2xl border border-white/8 bg-[#121724]/90 p-1">
+        {[['security', 'الأمان والأخطاء'], ['audit', 'سجل عمليات المديرين']].map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setView(id)}
+            className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+              view === id ? 'bg-gradient-to-l from-amber-400 to-amber-500 text-slate-950' : 'text-slate-300 hover:bg-white/5'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'audit' ? (
+        <AuditLog />
+      ) : (
+        <>
       <NotificationsPrompt text="فعّل الإشعارات على موبايلك عشان توصلك تنبيهات الأمان فوراً: حظر IP، دخول مدير من جهاز جديد، تنزيل نسخة احتياطية، أو خطأ في السيرفر" />
 
       <div className={`lux-card flex items-center gap-3 rounded-2xl p-4 ${attackHint ? 'border-rose-500/40' : 'border-teal-400/30'}`}>
@@ -152,6 +172,8 @@ export default function SecurityPage() {
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </div>
   );
 }

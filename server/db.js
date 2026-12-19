@@ -154,6 +154,20 @@ export function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_security_events_ip ON security_events(ip, type, created_at);
 
+    -- Admin audit trail. No API can edit or delete it; kept permanently (rows are small).
+    CREATE TABLE IF NOT EXISTS admin_audit (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      user_name TEXT,
+      user_email TEXT,
+      action TEXT NOT NULL,
+      target TEXT,
+      details TEXT,
+      ip TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_user ON admin_audit(user_id, id);
+
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL

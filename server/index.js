@@ -60,6 +60,86 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '2mb' }));
 
+// =======================
+// Admin audit trail: every successful change an admin makes
+// =======================
+const AUDIT_ACTIONS = {
+  'POST /api/admins': 'إضافة مدير',
+  'PUT /api/admins/:id': 'تعديل حساب مدير',
+  'PUT /api/auth/password': 'تغيير كلمة المرور الخاصة به',
+  'PUT /api/settings': 'تعديل إعدادات الشركة والباركود',
+  'POST /api/zones': 'إضافة محافظة',
+  'PUT /api/zones/:id': 'تعديل محافظة أو أسعارها',
+  'POST /api/merchants': 'إضافة تاجر',
+  'PUT /api/merchants/:id': 'تعديل بيانات تاجر',
+  'POST /api/couriers': 'إضافة مندوب',
+  'PUT /api/couriers/:id': 'تعديل بيانات مندوب',
+  'POST /api/shipments': 'إضافة شحنة',
+  'POST /api/shipments/bulk': 'استيراد شحنات من إكسل',
+  'PATCH /api/shipments/:id/assign': 'إسناد شحنة لمندوب',
+  'PATCH /api/shipments/:id/status': 'تغيير حالة شحنة',
+  'DELETE /api/shipments/:id': 'حذف شحنة',
+  'POST /api/finance/courier-handover': 'استلام عهدة نقدية من مندوب',
+  'POST /api/finance/merchant-payout': 'تحويل مستحقات تاجر',
+};
+
+const SECRET_KEYS = /password|signature|subscription|token/i;
+function auditDetails(body) {
+  const out = {};
+  for (const [k, v] of Object.entries(body || {})) {
+    if (SECRET_KEYS.test(k)) out[k] = v ? '•••' : v;
+    else if (Array.isArray(v)) out[k] = `[${v.length} صف]`;
+    else out[k] = v;
+  }
+  const json = JSON.stringify(out);
+  return json === '{}' ? null : json.slice(0, 1500);
+}
+
+// A short human description of what was changed, taken from the route's own JSON reply
+function auditTarget(reply, note) {
+  if (note) return note;
+  if (!reply) return null;
+  const sh = reply.shipment;
+  if (sh) return [sh.tracking_number, sh.recipient_name, sh.status && STATUS_LABELS[sh.status], sh.courier_name && `المندوب: ${sh.courier_name}`].filter(Boolean).join(' — ');
+  const st = reply.settlement;
+  if (st) return `${st.reference_no} — ${st.entity_name}: ${st.net_amount} ج.م (${st.shipments_count} شحنة)`;
+  if (reply.merchant) return reply.merchant.store_name;
+  if (reply.courier) return reply.courier.name;
+  if (reply.zone) return reply.zone.name;
+  if (reply.total_imported !== undefined) return `${reply.total_imported} شحنة مستوردة`;
+  return null;
+}
+
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') return next();
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    res.locals.auditReply = body;
+    return json(body);
+  };
+  res.on('finish', () => {
+    if (req.user?.role !== 'admin' || res.statusCode >= 400 || !req.route) return;
+    const action = AUDIT_ACTIONS[`${req.method} ${req.route.path}`];
+    if (!action) return;
+    try {
+      db.prepare(
+        'INSERT INTO admin_audit (user_id, user_name, user_email, action, target, details, ip) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        req.user.id,
+        req.user.name,
+        req.user.email,
+        action,
+        auditTarget(res.locals.auditReply, res.locals.auditNote) || (req.params?.id ? `#${req.params.id}` : null),
+        auditDetails(req.body),
+        req.ip
+      );
+    } catch (err) {
+      console.error('audit write failed', err);
+    }
+  });
+  next();
+});
+
 const STATUS_LABELS = {
   pending: 'جديدة - بانتظار الاستلام',
   picked_up: 'تم الاستلام من التاجر',
@@ -236,6 +316,7 @@ app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
       .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
       .run(String(name).trim(), String(email).trim().toLowerCase(), String(phone || '').trim(), hashPassword(password), 'admin');
     db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
+    res.locals.auditNote = `${String(name).trim()} (${String(email).trim().toLowerCase()})`;
     res.status(201).json({ id: Number(r.lastInsertRowid) });
   } catch {
     res.status(400).json({ error: 'البريد الإلكتروني مستخدم مسبقاً' });
@@ -246,6 +327,7 @@ app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'admin'").get(id);
   if (!existing) return res.status(404).json({ error: 'الحساب غير موجود' });
+  res.locals.auditNote = `${existing.name} (${existing.email})`;
   const { name, phone, active, password } = req.body || {};
   if (active !== undefined && !active && id === req.user.id) {
     return res.status(400).json({ error: 'لا يمكنك إيقاف حسابك الحالي' });
@@ -1223,11 +1305,14 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
 
 app.delete('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT id, courier_settled, merchant_settled FROM shipments WHERE id = ?').get(id);
+  const existing = db
+    .prepare('SELECT id, tracking_number, recipient_name, cod_amount, courier_settled, merchant_settled FROM shipments WHERE id = ?')
+    .get(id);
   if (!existing) return res.status(404).json({ error: 'الشحنة غير موجودة' });
   if (existing.courier_settled || existing.merchant_settled) {
     return res.status(400).json({ error: 'لا يمكن حذف شحنة تمت تسويتها مالياً' });
   }
+  res.locals.auditNote = `${existing.tracking_number} — ${existing.recipient_name} (تحصيل ${existing.cod_amount} ج.م)`;
   db.prepare('DELETE FROM shipments WHERE id = ?').run(id);
   res.json({ ok: true });
 });
@@ -1472,6 +1557,24 @@ app.get('/api/security-events', requireAuth, requireRole('admin'), (_req, res) =
     )
     .all();
   res.json({ events, last24h, topIps });
+});
+
+app.get('/api/admin/audit', requireAuth, requireRole('admin'), (req, res) => {
+  const where = [];
+  const params = [];
+  if (req.query.user_id) {
+    where.push('user_id = ?');
+    params.push(Number(req.query.user_id));
+  }
+  if (req.query.q) {
+    where.push("(action LIKE ? OR target LIKE ? OR details LIKE ? OR user_name LIKE ?)");
+    const like = `%${String(req.query.q).slice(0, 100)}%`;
+    params.push(like, like, like, like);
+  }
+  const entries = db
+    .prepare(`SELECT * FROM admin_audit ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 500`)
+    .all(...params);
+  res.json({ entries });
 });
 
 // Consistent copy of the whole database (safe while the app is running), for the admin to keep off Railway
