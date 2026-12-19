@@ -279,15 +279,14 @@ export const MIN_RANDOM_DIGITS = 8;
 // At least 8 digits (100 million possibilities) so guessing real shipments is impractical.
 export function generateTrackingNumber() {
   const s = getSettings();
-  const prefix = (s.barcode_prefix || 'BRQ').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'BRQ';
-  const sep = s.barcode_separator !== undefined ? s.barcode_separator : '-';
+  // digits only (no letters or separators): easier to read out and type, and the barcode packs two digits per symbol
   const includeYear = s.barcode_include_year === '1' || s.barcode_include_year === 'true';
   const digits = Math.min(10, Math.max(MIN_RANDOM_DIGITS, Number(s.barcode_digits) || MIN_RANDOM_DIGITS));
   const exists = db.prepare('SELECT 1 FROM shipments WHERE tracking_number = ?');
 
   for (let attempt = 0; attempt < 20; attempt++) {
     const num = String(crypto.randomInt(0, 10 ** digits)).padStart(digits, '0');
-    const candidate = [prefix, ...(includeYear ? [String(new Date().getFullYear())] : []), num].join(sep);
+    const candidate = `${includeYear ? new Date().getFullYear() : ''}${num}`;
     if (!exists.get(candidate)) return candidate;
   }
   throw new Error('Could not generate a unique tracking number'); // 20 collisions in a row means the space is nearly full

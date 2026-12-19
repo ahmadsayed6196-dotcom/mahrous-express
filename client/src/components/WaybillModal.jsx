@@ -40,10 +40,9 @@ export function WaybillCard({ shipment, settings = {} }) {
           </div>
         </div>
         <div className="text-left">
-          <div className="inline-block rounded-lg border-2 border-black px-2.5 py-0.5 text-lg font-black tracking-widest">
-            {shipment.zone_code || 'EGY'}
+          <div className="inline-block rounded-lg border-2 border-black px-2.5 py-0.5 text-base font-black">
+            {shipment.zone_name}
           </div>
-          <div className="mt-0.5 text-[10px] text-black">{shipment.zone_name}</div>
         </div>
       </div>
 
@@ -121,7 +120,7 @@ export function WaybillCard({ shipment, settings = {} }) {
 
         <div className="p-3.5 flex flex-col items-center justify-center text-center">
           <div className="text-[10px] font-semibold text-black">
-            {shipment.payment_type === 'cod' ? 'المبلغ المطلوب تحصيله (COD)' : 'حالة الدفع'}
+            {shipment.payment_type === 'cod' ? 'المبلغ المطلوب تحصيله' : 'حالة الدفع'}
           </div>
           <div className="mt-1 rounded-lg border-2 border-black px-3 py-1 text-2xl font-black tabular-nums">
             {shipment.payment_type === 'cod' ? formatCurrency(shipment.cod_amount) : 'مدفوع مسبقاً'}

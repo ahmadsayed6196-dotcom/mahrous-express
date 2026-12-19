@@ -8,9 +8,7 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
     company_name: 'A&A للشحن',
     company_tagline: 'للشحن السريع وتوصيل الطلبات',
     company_hotline: '19850',
-    barcode_prefix: 'AA',
     barcode_include_year: '1',
-    barcode_separator: '-',
     barcode_digits: '6',
     barcode_next_seq: '104600',
     barcode_height: '58',
@@ -33,15 +31,10 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
   }, [initialSettings]);
 
   const previewTracking = useMemo(() => {
-    const prefix = (form.barcode_prefix || 'MHR').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MHR';
-    const sep = form.barcode_separator ?? '-';
     const digits = Math.min(10, Math.max(8, Number(form.barcode_digits) || 8));
     const seq = '48271590736'.slice(0, digits); // example only: real numbers are random
-    const parts = [prefix];
-    if (form.barcode_include_year === '1') parts.push(String(new Date().getFullYear()));
-    parts.push(seq);
-    return parts.join(sep);
-  }, [form.barcode_prefix, form.barcode_include_year, form.barcode_separator, form.barcode_digits]);
+    return `${form.barcode_include_year === '1' ? new Date().getFullYear() : ''}${seq}`;
+  }, [form.barcode_include_year, form.barcode_digits]);
 
   const demoShipment = useMemo(
     () => ({
@@ -129,18 +122,6 @@ export default function BarcodeSettingsPage({ settings: initialSettings, onSaved
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-300">البادئة (Prefix)</label>
-              <input maxLength={6} value={form.barcode_prefix} onChange={(e) => setForm({ ...form, barcode_prefix: e.target.value.toUpperCase() })} className="lux-input w-full rounded-xl px-3 py-2 text-sm font-mono font-bold" dir="ltr" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-300">الفاصل</label>
-              <select value={form.barcode_separator} onChange={(e) => setForm({ ...form, barcode_separator: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm font-mono">
-                <option value="-">شرطة (-)</option>
-                <option value="">بدون فاصل</option>
-                <option value="/">شرطة مائلة (/)</option>
-              </select>
-            </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-300">عدد الأرقام العشوائية</label>
               <select value={String(Math.max(8, Number(form.barcode_digits) || 8))} onChange={(e) => setForm({ ...form, barcode_digits: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm">
