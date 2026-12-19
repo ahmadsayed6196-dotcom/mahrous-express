@@ -149,7 +149,7 @@ export default function App() {
   }
 
   async function handleLogout() {
-    if (portalMode !== 'admin') await unsubscribePush();
+    await unsubscribePush();
     setToken('', portalMode);
     setUser(null);
     setActivePage('dashboard');

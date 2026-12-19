@@ -45,3 +45,14 @@ export function notifyUser(userId, { title, body, url }) {
       });
   }
 }
+
+// Security alerts to every active admin. Each kind of alert is sent at most once per `cooldownMs`
+// (in memory: fine for the single Railway replica; resets on restart).
+const lastAlert = new Map();
+export function alertAdmins(key, { title, body }, { cooldownMs = 15 * 60 * 1000, exceptUserId = null } = {}) {
+  const now = Date.now();
+  if (now - (lastAlert.get(key) || 0) < cooldownMs) return;
+  lastAlert.set(key, now);
+  const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all();
+  for (const a of admins) if (a.id !== exceptUserId) notifyUser(a.id, { title, body, url: '/' });
+}

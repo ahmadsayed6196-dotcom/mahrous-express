@@ -22,7 +22,7 @@ import {
   requireRole,
 } from './auth.js';
 import { seedIfEmpty } from './seed.js';
-import { vapidPublicKey, saveSubscription, removeSubscription, notifyUser } from './push.js';
+import { vapidPublicKey, saveSubscription, removeSubscription, notifyUser, alertAdmins } from './push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -122,6 +122,10 @@ app.post('/api/auth/login', (req, res) => {
     .get(req.ip).n;
   if (recentFails >= MAX_LOGIN_FAILS) {
     logEvent('login_blocked', req, { email });
+    alertAdmins(`blocked:${req.ip}`, {
+      title: '⚠️ تم حظر IP بسبب محاولات دخول خاطئة',
+      body: `${req.ip} حاول الدخول ${recentFails} مرات خلال 15 دقيقة (آخر بريد: ${String(email).slice(0, 60)})`,
+    });
     return res.status(429).json({ error: 'محاولات دخول خاطئة كثيرة. حاول مرة أخرى بعد 15 دقيقة' });
   }
   const userRow = db
@@ -138,6 +142,16 @@ app.post('/api/auth/login', (req, res) => {
     db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(userRow.id);
   }
   const user = hydrateUser(userRow.id);
+  if (user.role === 'admin') {
+    const seen = db.prepare("SELECT ip FROM security_events WHERE type = 'admin_login' AND email = ? AND created_at > datetime('now', 'localtime', '-30 days')").all(user.email);
+    if (seen.length && !seen.some((r) => r.ip === req.ip)) {
+      alertAdmins(`admin-new-ip:${user.id}:${req.ip}`, {
+        title: '🔐 دخول لحساب مدير من جهاز جديد',
+        body: `${user.name} (${user.email}) دخل من IP جديد: ${req.ip}. لو مش انت، غيّر كلمة السر فوراً.`,
+      }, { cooldownMs: 0 });
+    }
+    logEvent('admin_login', req, { email: user.email });
+  }
   const token = signToken({ id: user.id, role: user.role });
   res.json({ token, user });
 });
@@ -268,6 +282,10 @@ app.get('/api/public/track/:trackingNumber', (req, res) => {
     )
     .get(req.ip).n;
   if (misses >= MAX_TRACK_MISSES) {
+    alertAdmins(`track:${req.ip}`, {
+      title: '⚠️ محاولة تخمين أرقام الشحنات',
+      body: `${req.ip} جرّب ${misses} رقم شحنة غير موجود خلال 15 دقيقة وتم إيقافه مؤقتاً`,
+    });
     return res.status(429).json({ error: 'محاولات بحث كثيرة. حاول مرة أخرى بعد 15 دقيقة' });
   }
   const tn = String(req.params.trackingNumber || '').trim().toUpperCase().slice(0, 40);
@@ -1461,6 +1479,10 @@ app.get('/api/admin/backup', requireAuth, requireRole('admin'), (req, res) => {
   const file = path.join(os.tmpdir(), `aa-backup-${Date.now()}.db`);
   db.prepare('VACUUM INTO ?').run(file);
   logEvent('backup_downloaded', req, { email: req.user.email });
+  alertAdmins(`backup:${req.user.id}`, {
+    title: '💾 تم تنزيل نسخة احتياطية من البيانات',
+    body: `${req.user.name} (${req.user.email}) نزّل نسخة من قاعدة البيانات من IP ${req.ip}`,
+  }, { cooldownMs: 60 * 1000, exceptUserId: req.user.id });
   const stamp = new Date().toISOString().slice(0, 10);
   res.download(file, `aa-shipping-backup-${stamp}.db`, () => fs.unlink(file, () => {}));
 });
@@ -1470,6 +1492,12 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'المسار غي�
 app.use('/api', (err, req, res, _next) => {
   const status = err?.status && err.status < 500 ? err.status : 500;
   logEvent(status === 500 ? 'server_error' : 'bad_request', req, { email: req.user?.email, detail: err?.stack || String(err) });
+  if (status === 500) {
+    alertAdmins('server-error', {
+      title: '🛠️ حصل خطأ في السيرفر',
+      body: `${req.method} ${req.originalUrl.slice(0, 80)} — التفاصيل في صفحة الأمان`,
+    }, { cooldownMs: 60 * 60 * 1000 });
+  }
   res.status(status).json({ error: status === 500 ? 'حدث خطأ في الخادم' : 'طلب غير صالح' });
 });
 

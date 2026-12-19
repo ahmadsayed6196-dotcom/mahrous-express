@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert, RefreshCw, DatabaseBackup } from 'lucide-react';
 import { apiRequest, getToken } from '../lib/api';
+import NotificationsPrompt from '../components/NotificationsPrompt';
 
 const TYPES = {
   login_failed: { label: 'دخول فاشل', cls: 'border-amber-400/30 bg-amber-400/15 text-amber-300' },
@@ -10,6 +11,7 @@ const TYPES = {
   bad_request: { label: 'طلب غير صالح', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-300' },
   track_not_found: { label: 'بحث تتبع برقم غير موجود', cls: 'border-sky-400/30 bg-sky-400/15 text-sky-300' },
   backup_downloaded: { label: 'تنزيل نسخة احتياطية', cls: 'border-teal-400/30 bg-teal-400/15 text-teal-300' },
+  admin_login: { label: 'دخول مدير', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-300' },
 };
 
 export default function SecurityPage() {
@@ -70,6 +72,8 @@ export default function SecurityPage() {
         </button>
         </div>
       </div>
+
+      <NotificationsPrompt text="فعّل الإشعارات على موبايلك عشان توصلك تنبيهات الأمان فوراً: حظر IP، دخول مدير من جهاز جديد، تنزيل نسخة احتياطية، أو خطأ في السيرفر" />
 
       <div className={`lux-card flex items-center gap-3 rounded-2xl p-4 ${attackHint ? 'border-rose-500/40' : 'border-teal-400/30'}`}>
         <ShieldAlert className={`h-6 w-6 ${attackHint ? 'text-rose-400' : 'text-teal-300'}`} />
