@@ -200,6 +200,10 @@ export function initSchema() {
     // a return stays status 'returned' for all accounting; this marks when it was handed back to the merchant
     db.exec('ALTER TABLE shipments ADD COLUMN returned_to_merchant_at TEXT;');
   }
+  if (!db.prepare('PRAGMA table_info(shipments)').all().some((c) => c.name === 'return_received_at')) {
+    // when the office took the returned parcel back from the courier (before it goes back to the merchant)
+    db.exec('ALTER TABLE shipments ADD COLUMN return_received_at TEXT;');
+  }
   if (!db.prepare('PRAGMA table_info(merchants)').all().some((c) => c.name === 'charge_return_on_paid_shipping')) {
     // per merchant: still charge the return fee when the customer refused but paid shipping
     db.exec('ALTER TABLE merchants ADD COLUMN charge_return_on_paid_shipping INTEGER NOT NULL DEFAULT 0;');

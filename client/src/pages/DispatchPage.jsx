@@ -12,7 +12,7 @@ export default function DispatchPage({ couriers = [], companyName, refreshKey, o
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-black text-white">تسجيل الأوردرات على المناديب</h1>
-        <p className="mt-0.5 text-sm text-slate-400">اختار المندوب، وامسح بوالص الشحنات اللي خارج بيها، واطبع الشيت بتاعه</p>
+        <p className="mt-0.5 text-sm text-slate-400">اختار المندوب، وامسح بوالص الشحنات اللي خارج بيها، واطبع الشيت بتاعه، واستلم منه المرتجعات</p>
       </div>
       <select
         value={courierId}

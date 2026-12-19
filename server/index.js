@@ -83,6 +83,7 @@ const AUDIT_ACTIONS = {
   'POST /api/shipments/bulk': 'استيراد شحنات من إكسل',
   'PATCH /api/shipments/:id/assign': 'إسناد شحنة لمندوب',
   'PATCH /api/shipments/:id/status': 'تغيير حالة شحنة',
+  'PATCH /api/shipments/:id/receive-return': 'استلام مرتجع من مندوب',
   'DELETE /api/shipments/:id': 'حذف شحنة',
   'PUT /api/shipments/:id': 'تعديل بيانات وسعر شحنة',
   'POST /api/finance/courier-handover': 'استلام عهدة نقدية من مندوب',
@@ -1464,7 +1465,7 @@ function markReturnedToMerchant(req, res) {
   }
   if (shipment.returned_to_merchant_at) return res.status(400).json({ error: 'المرتجع ده اتسلّم للتاجر قبل كده' });
   const now = nowLocal();
-  db.prepare('UPDATE shipments SET returned_to_merchant_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+  db.prepare('UPDATE shipments SET returned_to_merchant_at = ?, return_received_at = COALESCE(return_received_at, ?), updated_at = ? WHERE id = ?').run(now, now, now, id);
   const note = String(req.body?.note || '').trim();
   db.prepare(
     `INSERT INTO shipment_events (shipment_id, status, location, note, actor_name, actor_role, created_at)
@@ -1474,6 +1475,27 @@ function markReturnedToMerchant(req, res) {
   notifyUser(m?.user_id, { title: `تم تسليمك المرتجع ${shipment.tracking_number}`, body: `${shipment.recipient_name} — اتسلّم لك`, url: '/merchant' });
   res.json({ shipment: getShipmentFull(id) });
 }
+
+// The office takes a returned parcel back from the courier. Money is unchanged; it only records who has the parcel.
+app.patch('/api/shipments/:id/receive-return', requireAuth, requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const shipment = db.prepare('SELECT s.*, c.name AS courier_name FROM shipments s LEFT JOIN couriers c ON c.id = s.courier_id WHERE s.id = ?').get(id);
+  if (!shipment) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  if (shipment.status !== 'returned') return res.status(400).json({ error: `${shipment.tracking_number} مش مرتجع` });
+  if (req.body?.courier_id != null && Number(req.body.courier_id) !== shipment.courier_id) {
+    return res.status(400).json({ error: `${shipment.tracking_number} مش مع المندوب ده${shipment.courier_name ? ` (مع ${shipment.courier_name})` : ''}` });
+  }
+  if (shipment.return_received_at || shipment.returned_to_merchant_at) {
+    return res.status(400).json({ error: `${shipment.tracking_number} اتسلّم في المكتب قبل كده` });
+  }
+  const now = nowLocal();
+  db.prepare('UPDATE shipments SET return_received_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+  db.prepare(
+    `INSERT INTO shipment_events (shipment_id, status, location, note, actor_name, actor_role, created_at)
+     VALUES (?, 'returned', 'المكتب', ?, ?, ?, ?)`
+  ).run(id, `المرتجع اتسلّم في المكتب${shipment.courier_name ? ` من المندوب ${shipment.courier_name}` : ''}`, req.user.name, req.user.role, now);
+  res.json({ shipment: getShipmentFull(id) });
+});
 
 app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courier'), (req, res) => {
   const id = Number(req.params.id);
@@ -1581,6 +1603,8 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
     now,
     id
   );
+  // a return the office already took back stays received while it is still a return
+  if (!isReturned) db.prepare('UPDATE shipments SET return_received_at = NULL WHERE id = ?').run(id);
 
   const defaultNote =
     isDelivered && shipment.payment_type === 'cod'
