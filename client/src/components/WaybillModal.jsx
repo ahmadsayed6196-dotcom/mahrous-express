@@ -143,7 +143,17 @@ export function WaybillCard({ shipment, settings = {} }) {
   );
 }
 
-export default function WaybillModal({ shipment, shipments, settings = {}, onClose }) {
+export default function WaybillModal({ shipment, shipments, settings: saved = {}, onClose }) {
+  // one or two waybills per A4 sheet, chosen right here and remembered on this device
+  const [twoUp, setTwoUp] = React.useState(() => {
+    const pick = localStorage.getItem('waybill_two_up');
+    return pick !== null ? pick === '1' : saved.waybill_size === 'a6x2';
+  });
+  const settings = { ...saved, waybill_size: twoUp ? 'a6x2' : saved.waybill_size === 'a6x2' ? 'a6' : saved.waybill_size || 'a6' };
+  const choose = (v) => {
+    setTwoUp(v);
+    localStorage.setItem('waybill_two_up', v ? '1' : '0');
+  };
   const list = Array.isArray(shipments) && shipments.length > 0 ? shipments : shipment ? [shipment] : [];
   if (list.length === 0) return null;
 
@@ -171,6 +181,19 @@ export default function WaybillModal({ shipment, shipments, settings = {}, onClo
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1" role="radiogroup" aria-label="عدد البوالص في الورقة">
+              {[[false, 'بوليصة في الورقة'], [true, 'بوليصتين في الورقة']].map(([v, label]) => (
+                <button
+                  key={label}
+                  role="radio"
+                  aria-checked={twoUp === v}
+                  onClick={() => choose(v)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${twoUp === v ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               onClick={() => window.print()}
               className="lux-btn-gold inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm cursor-pointer"
