@@ -37,6 +37,7 @@ import ExcelImportModal from './components/ExcelImportModal';
 import ShipmentDrawer from './components/ShipmentDrawer';
 import WaybillModal from './components/WaybillModal';
 import ForcePasswordChange from './components/ForcePasswordChange';
+import TwoFactorSetup from './components/TwoFactorSetup';
 import { unsubscribePush } from './components/NotificationsPrompt';
 
 export default function App() {
@@ -187,6 +188,10 @@ export default function App() {
 
   if (user.must_change_password) {
     return <ForcePasswordChange user={user} portalMode={portalMode} onDone={setUser} onLogout={handleLogout} />;
+  }
+
+  if (user.role === 'admin' && !user.two_factor_enabled) {
+    return <TwoFactorSetup user={user} onDone={setUser} onLogout={handleLogout} />;
   }
 
   // 1. Standalone Courier App (/courier or courier user)

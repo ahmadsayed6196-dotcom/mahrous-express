@@ -17,12 +17,15 @@ import {
   hashPassword,
   verifyPassword,
   signToken,
+  verifyToken,
   hydrateUser,
   requireAuth,
   requireRole,
 } from './auth.js';
 import { seedIfEmpty } from './seed.js';
 import { vapidPublicKey, saveSubscription, removeSubscription, notifyUser, alertAdmins } from './push.js';
+import { newSecret, verifyCode, otpauthUri, newRecoveryCodes, hashRecovery } from './totp.js';
+import QRCode from 'qrcode';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +70,8 @@ const AUDIT_ACTIONS = {
   'POST /api/admins': 'إضافة مدير',
   'PUT /api/admins/:id': 'تعديل حساب مدير',
   'PUT /api/auth/password': 'تغيير كلمة المرور الخاصة به',
+  'POST /api/auth/2fa/enable': 'تفعيل كود التأكيد لحسابه',
+  'POST /api/auth/2fa/recovery': 'إنشاء أكواد احتياطية جديدة لحسابه',
   'PUT /api/settings': 'تعديل إعدادات الشركة والباركود',
   'POST /api/zones': 'إضافة محافظة',
   'PUT /api/zones/:id': 'تعديل محافظة أو أسعارها',
@@ -83,7 +88,7 @@ const AUDIT_ACTIONS = {
   'POST /api/finance/merchant-payout': 'تحويل مستحقات تاجر',
 };
 
-const SECRET_KEYS = /password|signature|subscription|token/i;
+const SECRET_KEYS = /password|signature|subscription|token|code|challenge/i;
 function auditDetails(body) {
   const out = {};
   for (const [k, v] of Object.entries(body || {})) {
@@ -221,7 +226,15 @@ app.post('/api/auth/login', (req, res) => {
   if (passwordError(password)) {
     db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(userRow.id);
   }
-  const user = hydrateUser(userRow.id);
+  if (userRow.totp_secret) {
+    // Password is right; the session is issued only after the authenticator code (POST /api/auth/2fa/verify)
+    return res.json({ two_factor_required: true, challenge: signToken({ id: userRow.id, role: userRow.role, purpose: '2fa' }, 300) });
+  }
+  issueSession(req, res, userRow.id);
+});
+
+function issueSession(req, res, userId) {
+  const user = hydrateUser(userId);
   if (user.role === 'admin') {
     const seen = db.prepare("SELECT ip FROM security_events WHERE type = 'admin_login' AND email = ? AND created_at > datetime('now', 'localtime', '-30 days')").all(user.email);
     if (seen.length && !seen.some((r) => r.ip === req.ip)) {
@@ -234,6 +247,87 @@ app.post('/api/auth/login', (req, res) => {
   }
   const token = signToken({ id: user.id, role: user.role });
   res.json({ token, user });
+}
+
+// =======================
+// Two-step verification (admins): authenticator app codes + one-time recovery codes
+// =======================
+const MAX_2FA_FAILS = 5; // per account in 15 minutes
+
+app.post('/api/auth/2fa/verify', (req, res) => {
+  const { challenge, code } = req.body || {};
+  const c = verifyToken(challenge);
+  if (!c || c.purpose !== '2fa') {
+    return res.status(401).json({ error: 'انتهت مهلة الدخول، أعد إدخال البريد وكلمة المرور', code: 'CHALLENGE_EXPIRED' });
+  }
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(c.id);
+  if (!row || !row.active || !row.totp_secret || (c.iat_ms ?? 0) < row.password_changed_at) {
+    return res.status(401).json({ error: 'انتهت مهلة الدخول، أعد إدخال البريد وكلمة المرور', code: 'CHALLENGE_EXPIRED' });
+  }
+  const fails = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM security_events WHERE type = '2fa_failed' AND email = ? AND created_at > datetime('now', 'localtime', '-15 minutes')"
+    )
+    .get(row.email).n;
+  if (fails >= MAX_2FA_FAILS) {
+    alertAdmins(`2fa-blocked:${row.id}`, {
+      title: '⚠️ محاولات كود تأكيد خاطئة على حساب مدير',
+      body: `حساب ${row.email}: كلمة المرور صحيحة لكن كود التأكيد خطأ ${fails} مرات، من IP ${req.ip}. لو مش انت، غيّر كلمة السر فوراً.`,
+    });
+    return res.status(429).json({ error: 'محاولات خاطئة كثيرة. حاول مرة أخرى بعد 15 دقيقة' });
+  }
+
+  const step = verifyCode(row.totp_secret, code);
+  if (step !== null && step > row.totp_last_step) {
+    db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?').run(step, row.id); // each code works once
+    return issueSession(req, res, row.id);
+  }
+  const hashes = JSON.parse(row.totp_recovery || '[]');
+  const h = hashRecovery(code);
+  if (String(code || '').replace(/[^A-Za-z2-7]/g, '').length === 8 && hashes.includes(h)) {
+    db.prepare('UPDATE users SET totp_recovery = ? WHERE id = ?').run(JSON.stringify(hashes.filter((x) => x !== h)), row.id);
+    logEvent('2fa_recovery_used', req, { email: row.email, detail: `باقي ${hashes.length - 1} أكواد احتياطية` });
+    alertAdmins(`2fa-recovery:${row.id}:${Date.now()}`, {
+      title: '🔑 تم الدخول بكود احتياطي',
+      body: `${row.email} دخل بكود احتياطي من IP ${req.ip} (باقي ${hashes.length - 1}). لو مش انت، أعد تعيين كود التأكيد فوراً.`,
+    }, { cooldownMs: 0 });
+    return issueSession(req, res, row.id);
+  }
+  logEvent('2fa_failed', req, { email: row.email });
+  res.status(401).json({ error: 'كود التأكيد غير صحيح' });
+});
+
+app.post('/api/auth/2fa/setup', requireAuth, requireRole('admin'), async (req, res) => {
+  if (req.user.two_factor_enabled) return res.status(400).json({ error: 'كود التأكيد مفعّل بالفعل' });
+  const secret = newSecret();
+  db.prepare('UPDATE users SET totp_pending = ? WHERE id = ?').run(secret, req.user.id);
+  const issuer = getSettings().company_name || 'A&A';
+  const uri = otpauthUri(secret, req.user.email, issuer);
+  res.json({ secret, uri, qr: await QRCode.toDataURL(uri, { margin: 1, width: 240 }) });
+});
+
+app.post('/api/auth/2fa/enable', requireAuth, requireRole('admin'), (req, res) => {
+  const row = db.prepare('SELECT totp_secret, totp_pending FROM users WHERE id = ?').get(req.user.id);
+  if (row.totp_secret) return res.status(400).json({ error: 'كود التأكيد مفعّل بالفعل' });
+  if (!row.totp_pending) return res.status(400).json({ error: 'ابدأ الإعداد أولاً' });
+  const step = verifyCode(row.totp_pending, req.body?.code);
+  if (step === null) return res.status(400).json({ error: 'الكود غير صحيح. تأكد من وقت الموبايل واكتب الكود الحالي' });
+  const codes = newRecoveryCodes();
+  db.prepare('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last_step = ?, totp_recovery = ? WHERE id = ?').run(
+    step,
+    JSON.stringify(codes.map(hashRecovery)),
+    req.user.id
+  );
+  res.json({ recovery_codes: codes, user: hydrateUser(req.user.id) });
+});
+
+app.post('/api/auth/2fa/recovery', requireAuth, requireRole('admin'), (req, res) => {
+  const row = db.prepare('SELECT totp_secret, totp_last_step FROM users WHERE id = ?').get(req.user.id);
+  const step = row.totp_secret ? verifyCode(row.totp_secret, req.body?.code) : null;
+  if (step === null || step <= row.totp_last_step) return res.status(400).json({ error: 'كود التأكيد غير صحيح' });
+  const codes = newRecoveryCodes();
+  db.prepare('UPDATE users SET totp_last_step = ?, totp_recovery = ? WHERE id = ?').run(step, JSON.stringify(codes.map(hashRecovery)), req.user.id);
+  res.json({ recovery_codes: codes });
 });
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
@@ -301,7 +395,9 @@ app.put('/api/auth/password', requireAuth, (req, res) => {
 // =======================
 app.get('/api/admins', requireAuth, requireRole('admin'), (_req, res) => {
   const admins = db
-    .prepare("SELECT id, name, email, phone, active, created_at FROM users WHERE role = 'admin' ORDER BY id")
+    .prepare(
+      "SELECT id, name, email, phone, active, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE role = 'admin' ORDER BY id"
+    )
     .all();
   res.json({ admins });
 });
@@ -331,6 +427,13 @@ app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
   const { name, phone, active, password } = req.body || {};
   if (active !== undefined && !active && id === req.user.id) {
     return res.status(400).json({ error: 'لا يمكنك إيقاف حسابك الحالي' });
+  }
+  if (req.body?.reset_2fa) {
+    if (id === req.user.id) return res.status(400).json({ error: 'لا يمكنك إعادة تعيين كود التأكيد لحسابك من هنا' });
+    // they must set it up again; their open sessions end
+    db.prepare(
+      'UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_recovery = NULL, totp_last_step = 0, password_changed_at = ? WHERE id = ?'
+    ).run(Date.now(), id);
   }
   if (password) {
     const err = passwordError(password);

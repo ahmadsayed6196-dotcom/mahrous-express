@@ -195,6 +195,16 @@ export function initSchema() {
     db.prepare('UPDATE users SET password_changed_at = ?').run(Date.now()); // milliseconds
   }
 
+  // Safe migration: admin two-step verification (authenticator app codes)
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'totp_secret')) {
+    db.exec(`
+      ALTER TABLE users ADD COLUMN totp_secret TEXT;
+      ALTER TABLE users ADD COLUMN totp_pending TEXT;
+      ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN totp_recovery TEXT;
+    `);
+  }
+
   // Default barcode & waybill settings
   const defaults = {
     company_name: 'A&A للشحن',

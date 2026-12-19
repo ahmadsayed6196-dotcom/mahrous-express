@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Zap, Store, Truck, Search, Lock, Mail, Sparkles } from 'lucide-react';
+import { Zap, Store, Truck, Search, Lock, Mail, Sparkles, ShieldCheck } from 'lucide-react';
 import { apiRequest, setToken } from '../lib/api';
 import InstallAppButton from '../components/InstallAppButton';
 
@@ -35,6 +35,27 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [challenge, setChallenge] = useState(null); // set when the password was right and an authenticator code is needed
+  const [code, setCode] = useState('');
+
+  async function submitCode(e) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const data = await apiRequest('/api/auth/2fa/verify', { method: 'POST', portal: portalMode, body: { challenge, code } });
+      setToken(data.token, portalMode);
+      onLogin(data.user);
+    } catch (err) {
+      if (err.data?.code === 'CHALLENGE_EXPIRED') {
+        setChallenge(null);
+        setCode('');
+      }
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function doLogin(targetEmail, targetPassword) {
     setError('');
@@ -45,6 +66,12 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
         portal: portalMode,
         body: { email: targetEmail, password: targetPassword },
       });
+      if (data.two_factor_required) {
+        if (portalMode !== 'admin') throw new Error(portalMode === 'courier' ? 'هذا التطبيق مخصص لحسابات المناديب فقط' : 'هذا التطبيق مخصص لحسابات التجار فقط');
+        setChallenge(data.challenge);
+        setCode('');
+        return;
+      }
       if (portalMode === 'courier' && data.user.role !== 'courier') {
         throw new Error('هذا التطبيق مخصص لحسابات المناديب فقط');
       }
@@ -198,6 +225,50 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
 
         {/* Admin Auth Card */}
         <div className="lg:col-span-5 space-y-4">
+          {challenge ? (
+          <form onSubmit={submitCode} className="lux-card rounded-3xl p-6 sm:p-7 space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-teal-400/30 bg-teal-400/15 text-teal-300">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-xl font-black text-white">كود التأكيد</h3>
+                <p className="mt-0.5 text-xs text-slate-400">افتح تطبيق المصادقة على موبايلك واكتب الكود المكوّن من 6 أرقام</p>
+              </div>
+            </div>
+            {error && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-bold text-rose-300">{error}</div>
+            )}
+            <input
+              autoFocus
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={9}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="000000"
+              className="lux-input w-full rounded-xl px-3.5 py-3 text-center font-mono text-2xl tracking-[0.4em]"
+              dir="ltr"
+            />
+            <button type="submit" disabled={loading} className="lux-btn-gold w-full rounded-xl py-3 text-sm cursor-pointer">
+              {loading ? 'جاري التحقق...' : 'تأكيد الدخول'}
+            </button>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              موبايلك مش معاك؟ اكتب واحد من الأكواد الاحتياطية (زي ABCD-EFGH) بدل الكود.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setChallenge(null);
+                setError('');
+              }}
+              className="w-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+            >
+              رجوع
+            </button>
+          </form>
+          ) : (
           <form onSubmit={handleSubmit} className="lux-card rounded-3xl p-6 sm:p-7 space-y-5">
             <div>
               <h3 className="text-xl font-black text-white">دخول لوحة الإدارة</h3>
@@ -250,6 +321,7 @@ export default function LoginPage({ portalMode = 'admin', onLogin, onOpenPublicT
               {loading ? 'جاري التحقق...' : 'دخول إلى لوحة الإدارة'}
             </button>
           </form>
+          )}
         </div>
       </div>
 

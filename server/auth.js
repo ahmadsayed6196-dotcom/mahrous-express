@@ -27,14 +27,15 @@ export function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-export function signToken(payload) {
+// ttlSeconds overrides the session length (used for the 5-minute two-step login challenge)
+export function signToken(payload, ttlSeconds) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const body = Buffer.from(
     JSON.stringify({
       ...payload,
       iat: Math.floor(Date.now() / 1000),
       iat_ms: Date.now(), // millisecond issue time, compared with users.password_changed_at
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * (payload.role === 'admin' ? 1 : 7),
+      exp: Math.floor(Date.now() / 1000) + (ttlSeconds ?? 60 * 60 * 24 * (payload.role === 'admin' ? 1 : 7)),
     })
   ).toString('base64url');
   const sig = crypto
@@ -66,7 +67,9 @@ export function verifyToken(token) {
 
 export function hydrateUser(userId) {
   const user = db
-    .prepare('SELECT id, name, email, phone, role, active, must_change_password, created_at FROM users WHERE id = ?')
+    .prepare(
+      'SELECT id, name, email, phone, role, active, must_change_password, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE id = ?'
+    )
     .get(userId);
   if (!user || !user.active) return null;
 
@@ -91,11 +94,15 @@ export function hydrateUser(userId) {
   };
 }
 
+// What an admin without two-step verification may still reach: enough to set it up
+const SETUP_PATHS = new Set(['/api/auth/me', '/api/auth/password', '/api/auth/2fa/setup', '/api/auth/2fa/enable']);
+
 export function requireAuth(req, res, next) {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   const payload = verifyToken(token);
-  if (!payload) {
+  if (!payload || payload.purpose) {
+    // purpose tokens (the two-step login challenge) are never a session
     return res.status(401).json({ error: 'يرجى تسجيل الدخول للمتابعة' });
   }
   const user = hydrateUser(payload.id);
@@ -110,6 +117,9 @@ export function requireAuth(req, res, next) {
   const path = req.originalUrl.split('?')[0];
   if (user.must_change_password && path !== '/api/auth/me' && path !== '/api/auth/password') {
     return res.status(403).json({ error: 'يجب تغيير كلمة المرور أولاً', code: 'PASSWORD_CHANGE_REQUIRED' });
+  }
+  if (user.role === 'admin' && !user.two_factor_enabled && !SETUP_PATHS.has(path)) {
+    return res.status(403).json({ error: 'يجب تفعيل كود التأكيد لحساب المدير أولاً', code: 'TWO_FACTOR_SETUP_REQUIRED' });
   }
   req.user = user;
   next();

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Plus, X, KeyRound, Phone } from 'lucide-react';
 import { apiRequest, setToken } from '../lib/api';
+import { RecoveryCodes } from '../components/TwoFactorSetup';
 
 export default function AdminsPage({ currentUser }) {
   const [admins, setAdmins] = useState([]);
@@ -12,6 +13,20 @@ export default function AdminsPage({ currentUser }) {
 
   const [pw, setPw] = useState({ current_password: '', new_password: '', confirm: '' });
   const [pwMsg, setPwMsg] = useState(null);
+  const [rcCode, setRcCode] = useState('');
+  const [rcCodes, setRcCodes] = useState(null);
+  const [rcError, setRcError] = useState('');
+
+  async function newRecoveryCodes(e) {
+    e.preventDefault();
+    setRcError('');
+    try {
+      setRcCodes((await apiRequest('/api/auth/2fa/recovery', { method: 'POST', body: { code: rcCode } })).recovery_codes);
+      setRcCode('');
+    } catch (err) {
+      setRcError(err.message);
+    }
+  }
 
   async function load() {
     const res = await apiRequest('/api/admins');
@@ -106,6 +121,35 @@ export default function AdminsPage({ currentUser }) {
         )}
       </div>
 
+      <div className="lux-card rounded-2xl p-5">
+        <div className="mb-3 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/25 bg-teal-400/15 text-teal-300">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-white">كود التأكيد: مفعّل ✓</h2>
+            <p className="text-xs text-slate-400">ضاعت الأكواد الاحتياطية أو استخدمت أغلبها؟ اعمل أكواد جديدة (القديمة هتبطل تشتغل).</p>
+          </div>
+        </div>
+        {rcCodes ? (
+          <div className="max-w-md space-y-2">
+            <p className="text-xs font-bold text-amber-200">احفظ الأكواد الجديدة دي دلوقتي، مش هتظهر تاني:</p>
+            <RecoveryCodes codes={rcCodes} email={currentUser?.email} />
+          </div>
+        ) : (
+          <form onSubmit={newRecoveryCodes} className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">الكود الحالي من تطبيق المصادقة</label>
+              <input required inputMode="numeric" maxLength={7} value={rcCode} onChange={(e) => setRcCode(e.target.value)} placeholder="000000" className="lux-input w-44 rounded-xl px-3 py-2 text-center font-mono text-sm tracking-widest" dir="ltr" />
+            </div>
+            <button type="submit" className="rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-sm font-bold text-slate-200 hover:bg-white/10 cursor-pointer">
+              أكواد احتياطية جديدة
+            </button>
+            {rcError && <div className="w-full text-xs font-bold text-rose-300">{rcError}</div>}
+          </form>
+        )}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-white">حسابات المديرين</h1>
@@ -135,6 +179,9 @@ export default function AdminsPage({ currentUser }) {
               <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${a.active ? 'border-teal-400/30 bg-teal-400/15 text-teal-300' : 'border-rose-500/30 bg-rose-500/15 text-rose-300'}`}>
                 {a.active ? 'نشط' : 'موقوف'}
               </span>
+            </div>
+            <div className={`text-[11px] font-bold ${a.two_factor_enabled ? 'text-teal-300' : 'text-amber-300'}`}>
+              {a.two_factor_enabled ? '✓ كود التأكيد مفعّل' : '⚠ كود التأكيد غير مفعّل بعد (هيتطلب منه أول ما يدخل)'}
             </div>
             <div className="flex items-center justify-between border-t border-white/8 pt-3 text-xs">
               <span className="inline-flex items-center gap-1.5 text-slate-300" dir="ltr">
@@ -189,6 +236,14 @@ export default function AdminsPage({ currentUser }) {
                       <option value="0">موقوف (لا يستطيع الدخول)</option>
                     </select>
                   </div>
+                )}
+                {editing && editing.id !== currentUser?.id && editing.two_factor_enabled && (
+                  <label className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3 text-xs text-amber-200 cursor-pointer">
+                    <input type="checkbox" checked={!!form.reset_2fa} onChange={(e) => setForm({ ...form, reset_2fa: e.target.checked })} className="mt-0.5" />
+                    <span>
+                      <strong>إعادة تعيين كود التأكيد</strong> (لو موبايله ضاع). هيخرج من كل الأجهزة، ويربط تطبيق المصادقة من جديد أول ما يدخل.
+                    </span>
+                  </label>
                 )}
               </div>
               <div className="flex justify-end gap-2 border-t border-white/10 pt-3">

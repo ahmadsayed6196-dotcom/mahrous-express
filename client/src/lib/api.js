@@ -39,7 +39,7 @@ export async function apiRequest(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'حدث خطأ أثناء الاتصال بالخادم');
+    throw Object.assign(new Error(data.error || 'حدث خطأ أثناء الاتصال بالخادم'), { status: res.status, data });
   }
   return data;
 }
