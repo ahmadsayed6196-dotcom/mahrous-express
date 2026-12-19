@@ -1,5 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -133,6 +134,9 @@ app.post('/api/auth/login', (req, res) => {
   if (!userRow.active) {
     return res.status(403).json({ error: 'هذا الحساب موقوف حالياً' });
   }
+  if (passwordError(password)) {
+    db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(userRow.id);
+  }
   const user = hydrateUser(userRow.id);
   const token = signToken({ id: user.id, role: user.role });
   res.json({ token, user });
@@ -159,13 +163,28 @@ app.post('/api/push/unsubscribe', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+const COMMON_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344',
+  'password', 'password1', 'qwerty123', 'abcd1234', 'asdf1234', 'aa123456', 'a1234567',
+]);
+
 // Returns an error message, or null when the password is acceptable
 function passwordError(pw) {
-  return String(pw || '').length < 6 ? 'كلمة المرور يجب ألا تقل عن 6 أحرف' : null;
+  const p = String(pw || '');
+  if (p.length < 8) return 'كلمة المرور يجب ألا تقل عن 8 أحرف';
+  if (COMMON_PASSWORDS.has(p.toLowerCase()) || /^(.)\1+$/.test(p)) return 'كلمة المرور سهلة التخمين، اختر كلمة أقوى';
+  return null;
 }
 
-function setUserPassword(userId, pw) {
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(pw), userId);
+// mustChange: the admin chose this password for someone else, so they must pick their own at next login.
+// Updating password_changed_at ends that account's existing sessions.
+function setUserPassword(userId, pw, { mustChange = false } = {}) {
+  db.prepare('UPDATE users SET password_hash = ?, must_change_password = ?, password_changed_at = ? WHERE id = ?').run(
+    hashPassword(pw),
+    mustChange ? 1 : 0,
+    Date.now(),
+    userId
+  );
 }
 
 app.put('/api/auth/password', requireAuth, (req, res) => {
@@ -176,8 +195,11 @@ app.put('/api/auth/password', requireAuth, (req, res) => {
   }
   const err = passwordError(new_password);
   if (err) return res.status(400).json({ error: err });
+  if (verifyPassword(new_password, row.password_hash)) {
+    return res.status(400).json({ error: 'اختر كلمة مرور مختلفة عن الحالية' });
+  }
   setUserPassword(req.user.id, new_password);
-  res.json({ ok: true });
+  res.json({ token: signToken({ id: req.user.id, role: req.user.role }), user: hydrateUser(req.user.id) });
 });
 
 // =======================
@@ -199,6 +221,7 @@ app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
     const r = db
       .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
       .run(String(name).trim(), String(email).trim().toLowerCase(), String(phone || '').trim(), hashPassword(password), 'admin');
+    db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
     res.status(201).json({ id: Number(r.lastInsertRowid) });
   } catch {
     res.status(400).json({ error: 'البريد الإلكتروني مستخدم مسبقاً' });
@@ -216,7 +239,7 @@ app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
   if (password) {
     const err = passwordError(password);
     if (err) return res.status(400).json({ error: err });
-    setUserPassword(id, password);
+    setUserPassword(id, password, { mustChange: id !== req.user.id });
   }
   db.prepare('UPDATE users SET name = ?, phone = ?, active = ? WHERE id = ?').run(
     name ?? existing.name,
@@ -519,11 +542,13 @@ app.post('/api/merchants', requireAuth, requireRole('admin'), (req, res) => {
   if (!store_name || !owner_name || !phone || !email) {
     return res.status(400).json({ error: 'يرجى استكمال اسم المتجر واسم المسؤول والهاتف والبريد الإلكتروني' });
   }
+  const pwErr = passwordError(password);
+  if (pwErr) return res.status(400).json({ error: pwErr });
 
   try {
-    const pass = hashPassword(password || '123456');
+    const pass = hashPassword(password);
     const u = db
-      .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO users (name, email, phone, password_hash, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)')
       .run(String(owner_name).trim(), String(email).trim().toLowerCase(), String(phone).trim(), pass, 'merchant');
 
     const r = db
@@ -573,7 +598,7 @@ app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
   if (req.body?.password) {
     const err = passwordError(req.body.password);
     if (err) return res.status(400).json({ error: err });
-    if (existing.user_id) setUserPassword(existing.user_id, req.body.password);
+    if (existing.user_id) setUserPassword(existing.user_id, req.body.password, { mustChange: true });
   }
 
   db.prepare(
@@ -639,11 +664,13 @@ app.post('/api/couriers', requireAuth, requireRole('admin'), (req, res) => {
   if (!name || !phone || !email) {
     return res.status(400).json({ error: 'يرجى إدخال اسم المندوب ورقم الهاتف والبريد الإلكتروني' });
   }
+  const pwErr = passwordError(password);
+  if (pwErr) return res.status(400).json({ error: pwErr });
 
   try {
-    const pass = hashPassword(password || '123456');
+    const pass = hashPassword(password);
     const u = db
-      .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO users (name, email, phone, password_hash, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)')
       .run(String(name).trim(), String(email).trim().toLowerCase(), String(phone).trim(), pass, 'courier');
 
     const r = db
@@ -680,7 +707,7 @@ app.put('/api/couriers/:id', requireAuth, requireRole('admin'), (req, res) => {
   if (req.body?.password) {
     const err = passwordError(req.body.password);
     if (err) return res.status(400).json({ error: err });
-    if (existing.user_id) setUserPassword(existing.user_id, req.body.password);
+    if (existing.user_id) setUserPassword(existing.user_id, req.body.password, { mustChange: true });
   }
 
   db.prepare(
@@ -1427,6 +1454,15 @@ app.get('/api/security-events', requireAuth, requireRole('admin'), (_req, res) =
     )
     .all();
   res.json({ events, last24h, topIps });
+});
+
+// Consistent copy of the whole database (safe while the app is running), for the admin to keep off Railway
+app.get('/api/admin/backup', requireAuth, requireRole('admin'), (req, res) => {
+  const file = path.join(os.tmpdir(), `aa-backup-${Date.now()}.db`);
+  db.prepare('VACUUM INTO ?').run(file);
+  logEvent('backup_downloaded', req, { email: req.user.email });
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.download(file, `aa-shipping-backup-${stamp}.db`, () => fs.unlink(file, () => {}));
 });
 
 // Unknown API routes and unexpected server errors

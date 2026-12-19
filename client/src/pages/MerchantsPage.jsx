@@ -223,8 +223,8 @@ export default function MerchantsPage({ zones = [], onDataChanged }) {
                   </>
                 )}
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-300">{editing ? 'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة المرور (افتراضي 123456)'}</label>
-                  <input placeholder={editing ? '' : '123456'} value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
+                  <label className="mb-1 block text-xs font-bold text-slate-300">{editing ? 'كلمة مرور مؤقتة جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة مرور مؤقتة * (8 أحرف على الأقل)'}</label>
+                  <input required={!editing} minLength={8} value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-300">طريقة التحويل</label>

@@ -172,6 +172,15 @@ export function initSchema() {
     db.exec('ALTER TABLE shipments ADD COLUMN signature_data TEXT;');
   }
 
+  // Safe migration: password policy + session revocation columns on users
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('password_changed_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
+    db.exec('ALTER TABLE users ADD COLUMN password_changed_at INTEGER NOT NULL DEFAULT 0;');
+    // One-time: end every session issued before this upgrade, so each account logs in again and gets its password checked
+    db.prepare('UPDATE users SET password_changed_at = ?').run(Date.now()); // milliseconds
+  }
+
   // Default barcode & waybill settings
   const defaults = {
     company_name: 'A&A للشحن',

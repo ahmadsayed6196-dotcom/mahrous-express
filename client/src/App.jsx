@@ -36,6 +36,7 @@ import ShipmentModal from './components/ShipmentModal';
 import ExcelImportModal from './components/ExcelImportModal';
 import ShipmentDrawer from './components/ShipmentDrawer';
 import WaybillModal from './components/WaybillModal';
+import ForcePasswordChange from './components/ForcePasswordChange';
 import { unsubscribePush } from './components/NotificationsPrompt';
 
 export default function App() {
@@ -182,6 +183,10 @@ export default function App() {
         onOpenPublicTrack={() => setPublicTrackMode(true)}
       />
     );
+  }
+
+  if (user.must_change_password) {
+    return <ForcePasswordChange user={user} portalMode={portalMode} onDone={setUser} onLogout={handleLogout} />;
   }
 
   // 1. Standalone Courier App (/courier or courier user)

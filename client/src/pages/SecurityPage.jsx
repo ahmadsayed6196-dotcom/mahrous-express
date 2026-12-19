@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldAlert, RefreshCw } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { ShieldAlert, RefreshCw, DatabaseBackup } from 'lucide-react';
+import { apiRequest, getToken } from '../lib/api';
 
 const TYPES = {
   login_failed: { label: 'دخول فاشل', cls: 'border-amber-400/30 bg-amber-400/15 text-amber-300' },
@@ -9,6 +9,7 @@ const TYPES = {
   server_error: { label: 'خطأ في الخادم', cls: 'border-violet-400/30 bg-violet-400/15 text-violet-300' },
   bad_request: { label: 'طلب غير صالح', cls: 'border-slate-500/30 bg-slate-500/15 text-slate-300' },
   track_not_found: { label: 'بحث تتبع برقم غير موجود', cls: 'border-sky-400/30 bg-sky-400/15 text-sky-300' },
+  backup_downloaded: { label: 'تنزيل نسخة احتياطية', cls: 'border-teal-400/30 bg-teal-400/15 text-teal-300' },
 };
 
 export default function SecurityPage() {
@@ -29,6 +30,25 @@ export default function SecurityPage() {
     load();
   }, []);
 
+  const [backingUp, setBackingUp] = useState(false);
+
+  async function downloadBackup() {
+    setBackingUp(true);
+    try {
+      const res = await fetch('/api/admin/backup', { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'تعذر إنشاء النسخة الاحتياطية');
+      const name = /filename="?([^"]+)"?/.exec(res.headers.get('content-disposition') || '')?.[1] || 'aa-shipping-backup.db';
+      const url = URL.createObjectURL(await res.blob());
+      Object.assign(document.createElement('a'), { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      load();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setBackingUp(false);
+    }
+  }
+
   const count = (type) => data.last24h.find((r) => r.type === type)?.n || 0;
   const attackHint = count('login_blocked') > 0 || count('login_failed') >= 20 || count('forbidden') >= 10;
 
@@ -39,10 +59,16 @@ export default function SecurityPage() {
           <h1 className="text-2xl font-black text-white">سجل الأمان والأخطاء</h1>
           <p className="mt-0.5 text-sm text-slate-400">محاولات الدخول الخاطئة، محاولات الوصول بدون صلاحية، وأخطاء الخادم (آخر 90 يوم)</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button onClick={downloadBackup} disabled={backingUp} className="lux-btn-teal inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm cursor-pointer">
+          <DatabaseBackup className="h-4 w-4" />
+          {backingUp ? 'جاري التجهيز...' : 'تنزيل نسخة احتياطية'}
+        </button>
         <button onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-sm font-bold text-slate-200 hover:bg-white/10 cursor-pointer">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           تحديث
         </button>
+        </div>
       </div>
 
       <div className={`lux-card flex items-center gap-3 rounded-2xl p-4 ${attackHint ? 'border-rose-500/40' : 'border-teal-400/30'}`}>
@@ -54,7 +80,7 @@ export default function SecurityPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Object.entries(TYPES).map(([type, t]) => (
           <div key={type} className="lux-card rounded-2xl p-4">
             <div className="text-xs text-slate-400">{t.label}</div>

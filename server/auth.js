@@ -33,7 +33,8 @@ export function signToken(payload) {
     JSON.stringify({
       ...payload,
       iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      iat_ms: Date.now(), // millisecond issue time, compared with users.password_changed_at
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * (payload.role === 'admin' ? 1 : 7),
     })
   ).toString('base64url');
   const sig = crypto
@@ -65,7 +66,7 @@ export function verifyToken(token) {
 
 export function hydrateUser(userId) {
   const user = db
-    .prepare('SELECT id, name, email, phone, role, active, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, name, email, phone, role, active, must_change_password, created_at FROM users WHERE id = ?')
     .get(userId);
   if (!user || !user.active) return null;
 
@@ -100,6 +101,15 @@ export function requireAuth(req, res, next) {
   const user = hydrateUser(payload.id);
   if (!user) {
     return res.status(401).json({ error: 'الحساب غير مفعل أو غير موجود' });
+  }
+  // A password change ends every session issued before it
+  const { password_changed_at } = db.prepare('SELECT password_changed_at FROM users WHERE id = ?').get(user.id);
+  if ((payload.iat_ms ?? (payload.iat || 0) * 1000) < password_changed_at) {
+    return res.status(401).json({ error: 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى' });
+  }
+  const path = req.originalUrl.split('?')[0];
+  if (user.must_change_password && path !== '/api/auth/me' && path !== '/api/auth/password') {
+    return res.status(403).json({ error: 'يجب تغيير كلمة المرور أولاً', code: 'PASSWORD_CHANGE_REQUIRED' });
   }
   req.user = user;
   next();

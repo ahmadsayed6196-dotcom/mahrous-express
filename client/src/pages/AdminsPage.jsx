@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Plus, X, KeyRound, Phone } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, setToken } from '../lib/api';
 
 export default function AdminsPage({ currentUser }) {
   const [admins, setAdmins] = useState([]);
@@ -30,10 +30,11 @@ export default function AdminsPage({ currentUser }) {
       return;
     }
     try {
-      await apiRequest('/api/auth/password', {
+      const res = await apiRequest('/api/auth/password', {
         method: 'PUT',
         body: { current_password: pw.current_password, new_password: pw.new_password },
       });
+      setToken(res.token); // the old session ends when the password changes
       setPw({ current_password: '', new_password: '', confirm: '' });
       setPwMsg({ ok: true, text: 'تم تغيير كلمة المرور بنجاح' });
     } catch (err) {
@@ -90,11 +91,11 @@ export default function AdminsPage({ currentUser }) {
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-300">كلمة المرور الجديدة</label>
-            <input required minLength={6} type="password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
+            <input required minLength={8} type="password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-300">تأكيد كلمة المرور الجديدة</label>
-            <input required minLength={6} type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
+            <input required minLength={8} type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
           </div>
           <button type="submit" className="lux-btn-gold rounded-xl px-4 py-2.5 text-sm cursor-pointer">تغيير كلمة المرور</button>
         </form>
@@ -176,9 +177,9 @@ export default function AdminsPage({ currentUser }) {
                 )}
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-300">
-                    {editing ? 'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة المرور * (6 أحرف على الأقل)'}
+                    {editing ? 'كلمة مرور مؤقتة جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة المرور المؤقتة * (8 أحرف على الأقل)'}
                   </label>
-                  <input required={!editing} minLength={6} value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
+                  <input required={!editing} minLength={8} value={form.password || ''} onChange={(e) => setForm({ ...form, password: e.target.value })} className="lux-input w-full rounded-xl px-3 py-2 text-sm" dir="ltr" />
                 </div>
                 {editing && (
                   <div className="sm:col-span-2">
