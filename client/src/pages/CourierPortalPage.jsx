@@ -10,7 +10,7 @@ import {
   PackageCheck,
   AlertCircle,
 } from 'lucide-react';
-import { apiRequest, formatCurrency } from '../lib/api';
+import { apiRequest, formatCurrency, displayStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 
 export default function CourierPortalPage({ onSelectShipment, refreshKey, onDataChanged }) {
@@ -130,7 +130,7 @@ export default function CourierPortalPage({ onSelectShipment, refreshKey, onData
                       </button>
                       <h3 className="mt-0.5 text-base font-extrabold text-white">{s.recipient_name}</h3>
                     </div>
-                    <StatusBadge status={s.status} />
+                    <StatusBadge status={displayStatus(s)} />
                   </div>
 
                   <div className="flex items-start gap-2 rounded-xl border border-white/8 bg-white/[0.03] p-3 text-xs text-slate-300">

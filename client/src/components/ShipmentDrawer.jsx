@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, Printer, Phone, MapPin, Package, Truck, Clock, UserCheck, CheckCircle2 } from 'lucide-react';
-import { apiRequest, formatCurrency, formatDateTime, STATUS_META } from '../lib/api';
+import { apiRequest, formatCurrency, formatDateTime, STATUS_META, displayStatus } from '../lib/api';
 import StatusBadge from './StatusBadge';
 
 export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [], onUpdated, onPrintWaybill }) {
@@ -8,6 +8,7 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
+  const [returnReason, setReturnReason] = useState('');
   const [location, setLocation] = useState('');
   const [courierId, setCourierId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,8 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
       .then((res) => {
         if (!alive) return;
         setShipment(res.shipment);
-        setStatus(res.shipment.status);
+        setStatus(displayStatus(res.shipment));
+        setReturnReason(res.shipment.return_reason || '');
         setCourierId(res.shipment.courier_id ? String(res.shipment.courier_id) : '');
         setLocation(res.shipment.recipient_city || '');
         setNote('');
@@ -37,6 +39,8 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
   }, [shipmentId]);
 
   if (!shipmentId) return null;
+  // Settled with the merchant or courier: the money is final, so the status can't move (the server refuses too)
+  const settled = !!shipment && (!!shipment.merchant_settled || !!shipment.courier_settlement_id);
 
   async function handleAssignCourier() {
     setBusy(true);
@@ -47,7 +51,7 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
         body: { courier_id: courierId ? Number(courierId) : null },
       });
       setShipment(res.shipment);
-      setStatus(res.shipment.status);
+      setStatus(displayStatus(res.shipment));
       setMsg('تم تحديث إسناد المندوب بنجاح');
       onUpdated?.();
     } catch (err) {
@@ -64,9 +68,10 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
     try {
       const res = await apiRequest(`/api/shipments/${shipment.id}/status`, {
         method: 'PATCH',
-        body: { status, note, location },
+        body: { status, note, location, return_reason: status === 'returned' && returnReason ? returnReason : undefined },
       });
       setShipment(res.shipment);
+      setStatus(displayStatus(res.shipment));
       setNote('');
       setMsg('تم تحديث حالة الشحنة وتسجيل الحدث في سجل التتبع');
       onUpdated?.();
@@ -118,7 +123,7 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <div className="text-[11px] text-slate-400 mb-1">الحالة الحالية</div>
-                  <StatusBadge status={shipment.status} />
+                  <StatusBadge status={displayStatus(shipment)} />
                 </div>
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <div className="text-[11px] text-slate-400 mb-1">التحصيل (COD)</div>
@@ -196,14 +201,32 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <select value={status} onChange={(e) => setStatus(e.target.value)} className="lux-input rounded-xl px-3 py-2 text-sm">
-                      {Object.entries(STATUS_META).map(([key, meta]) => (
-                        <option key={key} value={key}>{meta.fullLabel}</option>
-                      ))}
+                      {Object.entries(STATUS_META)
+                        // "handed to merchant" only makes sense for a return that is still with us (or already handed)
+                        .filter(([key]) => key !== 'returned_to_merchant' || shipment.status === 'returned')
+                        .filter(([key]) => !settled || key === displayStatus(shipment) || key === 'returned_to_merchant')
+                        .map(([key, meta]) => (
+                          <option key={key} value={key}>{meta.fullLabel}</option>
+                        ))}
                     </select>
                     <input type="text" placeholder="الموقع الحالي" value={location} onChange={(e) => setLocation(e.target.value)} className="lux-input rounded-xl px-3 py-2 text-sm" />
                   </div>
+                  {status === 'returned' && user?.role === 'admin' && (
+                    <select value={returnReason} onChange={(e) => setReturnReason(e.target.value)} className="lux-input w-full rounded-xl px-3 py-2 text-sm" aria-label="سبب المرتجع">
+                      <option value="">سبب المرتجع: بدون تحديد (التاجر يدفع رسوم المرتجع)</option>
+                      <option value="evaded">تهرب: العميل مش بيرد أو مش موجود</option>
+                      <option value="refused">رفض: العميل رفض الاستلام</option>
+                      <option value="paid_shipping">دفع شحن: رفض ودفع مصاريف الشحن للمندوب</option>
+                    </select>
+                  )}
+                  {settled && (
+                    <p className="rounded-xl border border-amber-400/25 bg-amber-400/10 p-2.5 text-[11px] leading-relaxed text-amber-200">
+                      الشحنة دي اتسوّت مالياً (اتحاسب عليها التاجر أو المندوب)، فمش ممكن تغيير حالتها من هنا عشان الحسابات ماتتلخبطش.
+                      {shipment.status === 'returned' && !shipment.returned_to_merchant_at && ' تقدر بس تسجّل إن المرتجع اتسلّم للتاجر.'}
+                    </p>
+                  )}
                   <input type="text" placeholder="ملاحظة التحديث (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} className="lux-input w-full rounded-xl px-3 py-2 text-sm" />
-                  <button type="submit" disabled={busy} className="lux-btn-gold w-full rounded-xl py-2.5 text-xs disabled:opacity-50 cursor-pointer">
+                  <button type="submit" disabled={busy || status === displayStatus(shipment)} className="lux-btn-gold w-full rounded-xl py-2.5 text-xs disabled:opacity-50 cursor-pointer">
                     {busy ? 'جاري التحديث...' : 'اعتماد وتحديث الحالة'}
                   </button>
                 </form>

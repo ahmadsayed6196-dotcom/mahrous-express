@@ -105,7 +105,7 @@ function auditTarget(reply, note) {
   if (note) return note;
   if (!reply) return null;
   const sh = reply.shipment;
-  if (sh) return [sh.tracking_number, sh.recipient_name, sh.status && STATUS_LABELS[sh.status], sh.courier_name && `المندوب: ${sh.courier_name}`].filter(Boolean).join(' — ');
+  if (sh) return [sh.tracking_number, sh.recipient_name, sh.returned_to_merchant_at ? 'تم التسليم للتاجر' : sh.status && STATUS_LABELS[sh.status], sh.courier_name && `المندوب: ${sh.courier_name}`].filter(Boolean).join(' — ');
   const st = reply.settlement;
   if (st) return `${st.reference_no} — ${st.entity_name}: ${st.net_amount} ج.م (${st.shipments_count} شحنة)`;
   if (reply.merchant) return reply.merchant.store_name;
@@ -970,7 +970,11 @@ app.get('/api/shipments', requireAuth, (req, res) => {
     }
   }
 
-  if (status && status !== 'all') {
+  if (status === 'returned_to_merchant') {
+    conditions.push("s.status = 'returned' AND s.returned_to_merchant_at IS NOT NULL");
+  } else if (status === 'returned') {
+    conditions.push("s.status = 'returned' AND s.returned_to_merchant_at IS NULL");
+  } else if (status && status !== 'all') {
     conditions.push('s.status = ?');
     params.push(String(status));
   }
@@ -1325,9 +1329,32 @@ app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, 
   res.json({ shipment: getShipmentFull(id) });
 });
 
+// A return physically handed back to the merchant. Money is unchanged (it was settled as a return).
+function markReturnedToMerchant(req, res) {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'ليس لديك صلاحية لتنفيذ هذا الإجراء' });
+  const id = Number(req.params.id);
+  const shipment = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
+  if (!shipment) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  if (shipment.status !== 'returned') {
+    return res.status(400).json({ error: 'لازم الشحنة تكون مرتجعة الأول عشان تتسلّم للتاجر' });
+  }
+  if (shipment.returned_to_merchant_at) return res.status(400).json({ error: 'المرتجع ده اتسلّم للتاجر قبل كده' });
+  const now = nowLocal();
+  db.prepare('UPDATE shipments SET returned_to_merchant_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+  const note = String(req.body?.note || '').trim();
+  db.prepare(
+    `INSERT INTO shipment_events (shipment_id, status, location, note, actor_name, actor_role, created_at)
+     VALUES (?, 'returned_to_merchant', ?, ?, ?, ?, ?)`
+  ).run(id, String(req.body?.location || 'مقر التاجر').trim(), note ? `تم تسليم المرتجع للتاجر — ${note}` : 'تم تسليم المرتجع للتاجر', req.user.name, req.user.role, now);
+  const m = db.prepare('SELECT user_id FROM merchants WHERE id = ?').get(shipment.merchant_id);
+  notifyUser(m?.user_id, { title: `تم تسليمك المرتجع ${shipment.tracking_number}`, body: `${shipment.recipient_name} — اتسلّم لك`, url: '/merchant' });
+  res.json({ shipment: getShipmentFull(id) });
+}
+
 app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courier'), (req, res) => {
   const id = Number(req.params.id);
   const { status, note, location, signature_data, return_reason } = req.body || {};
+  if (status === 'returned_to_merchant') return markReturnedToMerchant(req, res);
   if (!STATUS_LABELS[status]) {
     return res.status(400).json({ error: 'حالة الشحنة غير صالحة' });
   }
@@ -1343,6 +1370,12 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
 
   if (req.user.role === 'courier' && shipment.courier_id && shipment.courier_id !== req.user.courier_id) {
     return res.status(403).json({ error: 'هذه الشحنة مسندة لمندوب آخر' });
+  }
+  // Changing the status would rewrite money that was already paid out / handed over
+  if (shipment.merchant_settled || shipment.courier_settlement_id) {
+    return res.status(400).json({
+      error: 'لا يمكن تغيير حالة الشحنة دي لأنها اتسوّت مالياً (اتحاسب عليها التاجر أو المندوب)',
+    });
   }
 
   // If courier scans & picks up an unassigned shipment, auto-assign it to them
@@ -1388,6 +1421,7 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
   db.prepare(
     `UPDATE shipments
      SET status = ?, courier_id = ?, courier_commission = ?, cod_collected = ?, cash_collected = ?, return_reason = ?, courier_settled = ?, merchant_net = ?,
+         returned_to_merchant_at = NULL,
          signature_data = COALESCE(?, signature_data),
          delivered_at = CASE WHEN ? = 1 THEN ? ELSE delivered_at END,
          updated_at = ?

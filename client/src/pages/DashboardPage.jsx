@@ -12,7 +12,7 @@ import {
   MapPin,
   ArrowUpLeft,
 } from 'lucide-react';
-import { apiRequest, formatCurrency, formatShortDate, STATUS_META } from '../lib/api';
+import { apiRequest, formatCurrency, formatShortDate, STATUS_META, displayStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 
 function StatCard({ title, value, subtitle, icon: Icon, tone = 'gold' }) {
@@ -328,7 +328,7 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
                     {s.payment_type === 'cod' ? formatCurrency(s.cod_amount) : <span className="text-xs text-teal-400">مدفوع مسبقاً</span>}
                   </td>
                   <td className="px-4 py-3.5">
-                    <StatusBadge status={s.status} />
+                    <StatusBadge status={displayStatus(s)} />
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex items-center justify-center gap-1.5">

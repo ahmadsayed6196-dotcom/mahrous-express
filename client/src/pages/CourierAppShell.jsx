@@ -21,7 +21,7 @@ import {
   AlertCircle,
   X,
 } from 'lucide-react';
-import { apiRequest, formatCurrency, formatDateTime } from '../lib/api';
+import { apiRequest, formatCurrency, formatDateTime, displayStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 import SignaturePad from '../components/SignaturePad';
 import InstallAppButton from '../components/InstallAppButton';
@@ -313,7 +313,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                             <div className="text-[11px] text-slate-400">من: {s.merchant_store}</div>
                           </div>
                           <div className="text-left">
-                            <StatusBadge status={s.status} />
+                            <StatusBadge status={displayStatus(s)} />
                             <div className="mt-1.5 rounded-lg border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-xs font-black text-amber-300 tabular-nums">
                               {s.payment_type === 'cod' ? formatCurrency(s.cod_amount) : 'مدفوع مسبقاً'}
                             </div>
@@ -475,7 +475,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                       <h3 className="text-base font-extrabold text-white">{scannedShipment.recipient_name}</h3>
                       <div className="text-xs text-slate-400">{scannedShipment.zone_name} — {scannedShipment.recipient_city}</div>
                     </div>
-                    <StatusBadge status={scannedShipment.status} />
+                    <StatusBadge status={displayStatus(scannedShipment)} />
                   </div>
                   <div className="rounded-xl bg-white/[0.03] border border-white/8 p-3 text-xs space-y-1 text-slate-300">
                     <div>التاجر: <strong className="text-white">{scannedShipment.merchant_store}</strong></div>

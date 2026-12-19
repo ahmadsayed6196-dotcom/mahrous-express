@@ -11,7 +11,7 @@ import {
   Download,
   ScanBarcode,
 } from 'lucide-react';
-import { apiRequest, formatCurrency, STATUS_META } from '../lib/api';
+import { apiRequest, formatCurrency, STATUS_META, displayStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 
 const STATUS_TABS = [
@@ -23,6 +23,7 @@ const STATUS_TABS = [
   { key: 'delivered', label: 'تم التسليم' },
   { key: 'postponed', label: 'مؤجلة' },
   { key: 'returned', label: 'مرتجعة' },
+  { key: 'returned_to_merchant', label: 'اتسلّمت للتاجر' },
 ];
 
 export default function ShipmentsPage({
@@ -115,7 +116,7 @@ export default function ShipmentsPage({
       'التحصيل (COD)': s.cod_amount,
       'رسوم الشحن': s.shipping_fee,
       'المندوب': s.courier_name || '',
-      'الحالة': STATUS_META[s.status]?.label || s.status,
+      'الحالة': STATUS_META[displayStatus(s)]?.label || s.status,
       'تاريخ الإنشاء': s.created_at,
     }));
     const wb = XLSX.utils.book_new();
@@ -369,7 +370,7 @@ export default function ShipmentsPage({
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
-                      <StatusBadge status={s.status} />
+                      <StatusBadge status={displayStatus(s)} />
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center justify-center gap-1.5">

@@ -11,7 +11,7 @@ import {
   Building2,
   PackageCheck,
 } from 'lucide-react';
-import { apiRequest, formatCurrency, formatDateTime } from '../lib/api';
+import { apiRequest, formatCurrency, formatDateTime, displayStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
 import BrandMark from '../components/BrandMark';
 
@@ -138,7 +138,7 @@ export default function PublicTrackPage({ onBack, initialTracking = '', isLogged
                     {shipment.tracking_number}
                   </div>
                 </div>
-                <StatusBadge status={shipment.status} full />
+                <StatusBadge status={displayStatus(shipment)} full />
               </div>
 
               <div className="grid grid-cols-5 gap-2">

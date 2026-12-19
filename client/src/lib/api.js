@@ -94,6 +94,13 @@ export const STATUS_META = {
     dot: 'bg-rose-400',
     bar: 'bg-rose-400',
   },
+  returned_to_merchant: {
+    label: 'تم التسليم للتاجر',
+    fullLabel: 'مرتجع تم تسليمه للتاجر',
+    badge: 'bg-violet-500/15 text-violet-300 border-violet-500/35',
+    dot: 'bg-violet-400',
+    bar: 'bg-violet-400',
+  },
   cancelled: {
     label: 'ملغاة',
     fullLabel: 'ملغاة',
@@ -134,3 +141,6 @@ export function formatShortDate(str) {
   if (Number.isNaN(d.getTime())) return str;
   return d.toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' });
 }
+
+// A return handed back to the merchant keeps status 'returned' for the accounts; show it as its own state
+export const displayStatus = (s) => (s?.status === 'returned' && s?.returned_to_merchant_at ? 'returned_to_merchant' : s?.status);
