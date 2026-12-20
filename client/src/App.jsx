@@ -89,13 +89,24 @@ export default function App() {
       setAuthChecked(true);
       return;
     }
+    const userKey = `aa_shipping_user_${portalMode}`;
+    const enter = (u) => {
+      setUser(u);
+      if (u.role === 'courier') setActivePage('courier-portal');
+    };
     apiRequest('/api/auth/me', { portal: portalMode })
       .then((res) => {
         if (!alive) return;
-        setUser(res.user);
-        if (res.user.role === 'courier') setActivePage('courier-portal');
+        localStorage.setItem(userKey, JSON.stringify(res.user));
+        enter(res.user);
       })
-      .catch(() => setToken('', portalMode))
+      .catch((err) => {
+        // no answer from the server (offline): keep the session and open with the last known account
+        const cached = !err.status && JSON.parse(localStorage.getItem(userKey) || 'null');
+        if (cached && alive) return enter(cached);
+        setToken('', portalMode);
+        localStorage.removeItem(userKey);
+      })
       .finally(() => alive && setAuthChecked(true));
     return () => {
       alive = false;
@@ -132,6 +143,7 @@ export default function App() {
 
   function handleLogin(loggedUser) {
     setUser(loggedUser);
+    localStorage.setItem(`aa_shipping_user_${loggedUser.role === 'courier' ? 'courier' : portalMode}`, JSON.stringify(loggedUser));
     setPublicTrackMode(false);
     if (loggedUser.role === 'courier') {
       if (portalMode !== 'courier') {
@@ -153,6 +165,7 @@ export default function App() {
   async function handleLogout() {
     await unsubscribePush();
     setToken('', portalMode);
+    localStorage.removeItem(`aa_shipping_user_${portalMode}`);
     setUser(null);
     setActivePage('dashboard');
   }
