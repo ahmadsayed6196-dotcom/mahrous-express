@@ -988,7 +988,15 @@ app.get('/api/shipments', requireAuth, (req, res) => {
     }
   }
 
-  if (status === 'returned_to_merchant') {
+  // merchant app groups: still moving, needs the merchant's attention, added today
+  if (status === 'on_way') {
+    conditions.push("s.status IN ('pending', 'picked_up', 'in_hub', 'out_for_delivery')");
+  } else if (status === 'attention') {
+    conditions.push("(s.status = 'postponed' OR (s.status = 'returned' AND s.returned_to_merchant_at IS NULL))");
+  } else if (status === 'today') {
+    conditions.push('substr(s.created_at, 1, 10) = ?');
+    params.push(nowLocal().slice(0, 10));
+  } else if (status === 'returned_to_merchant') {
     conditions.push("s.status = 'returned' AND s.returned_to_merchant_at IS NOT NULL");
   } else if (status === 'returned') {
     conditions.push("s.status = 'returned' AND s.returned_to_merchant_at IS NULL");
@@ -1676,7 +1684,13 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
           COALESCE(SUM(CASE WHEN status = 'delivered' THEN shipping_fee ELSE 0 END), 0) AS total_shipping_fees,
           COALESCE(SUM(CASE WHEN status = 'returned' AND merchant_net < 0 THEN return_fee ELSE 0 END), 0) AS total_return_fees,
           COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 0 THEN merchant_net ELSE 0 END), 0) AS pending_payout,
-          COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 1 THEN merchant_net ELSE 0 END), 0) AS settled_payout
+          COALESCE(SUM(CASE WHEN status IN ('delivered', 'returned') AND merchant_settled = 1 THEN merchant_net ELSE 0 END), 0) AS settled_payout,
+          -- how pending_payout adds up: collected - delivery fees - return charges = pending_payout
+          COALESCE(SUM(CASE WHEN status = 'delivered' AND merchant_settled = 0 AND payment_type = 'cod' THEN cod_amount ELSE 0 END), 0) AS pending_collected,
+          COALESCE(SUM(CASE WHEN status = 'delivered' AND merchant_settled = 0 THEN (CASE WHEN payment_type = 'cod' THEN cod_amount ELSE 0 END) - merchant_net ELSE 0 END), 0) AS pending_delivery_fees,
+          COALESCE(SUM(CASE WHEN status = 'returned' AND merchant_settled = 0 THEN -merchant_net ELSE 0 END), 0) AS pending_return_charges,
+          COALESCE(SUM(CASE WHEN status = 'delivered' AND merchant_settled = 0 THEN 1 ELSE 0 END), 0) AS pending_delivered_count,
+          COALESCE(SUM(CASE WHEN status = 'returned' AND merchant_settled = 0 AND merchant_net <> 0 THEN 1 ELSE 0 END), 0) AS pending_returned_count
         FROM shipments WHERE merchant_id = ?`
       )
       .get(mId);

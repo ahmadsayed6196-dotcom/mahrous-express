@@ -26,7 +26,7 @@ const HEADER_ALIASES = {
   notes: ['ملاحظات', 'ملاحظة', 'notes', 'note'],
 };
 
-function normalizeKey(str) {
+export function normalizeKey(str) {
   return String(str || '')
     .trim()
     .toLowerCase()
@@ -36,7 +36,7 @@ function normalizeKey(str) {
     .replace(/\s+/g, ' ');
 }
 
-function mapRawRow(rawObj) {
+export function mapRawRow(rawObj) {
   const result = {};
   const entries = Object.entries(rawObj || {});
   for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
@@ -46,8 +46,8 @@ function mapRawRow(rawObj) {
   }
   return {
     recipient_name: String(result.recipient_name || '').trim(),
-    recipient_phone: String(result.recipient_phone || '').trim(),
-    recipient_alt_phone: String(result.recipient_alt_phone || '').trim(),
+    recipient_phone: cleanPhone(result.recipient_phone),
+    recipient_alt_phone: cleanPhone(result.recipient_alt_phone),
     zone_name: String(result.zone_name || '').trim(),
     recipient_city: String(result.recipient_city || '').trim(),
     recipient_address: String(result.recipient_address || '').trim(),
@@ -63,6 +63,103 @@ function mapRawRow(rawObj) {
     notes: String(result.notes || '').trim(),
   };
 }
+
+// Excel stores phones as numbers and drops the leading 0 (1012345678); +20 / 0020 prefixes too
+export function cleanPhone(v) {
+  const d = String(v ?? '').replace(/\D/g, '').replace(/^(00)?20(?=1\d{9}$)/, '');
+  return /^1\d{9}$/.test(d) ? `0${d}` : d || String(v ?? '').trim();
+}
+const PHONE_OK = /^(01[0125]\d{8}|0[2-9]\d{7,8})$/; // mobile, or a landline with its area code
+
+export function matchZone(zones, val) {
+  const raw = String(val || '').trim();
+  if (!raw) return null;
+  const norm = normalizeKey(raw);
+  return (
+    zones.find((z) => z.code.toLowerCase() === raw.toLowerCase()) ||
+    zones.find((z) => normalizeKey(z.name) === norm) ||
+    zones.find((z) => normalizeKey(z.name).includes(norm) || norm.includes(normalizeKey(z.name))) ||
+    null
+  );
+}
+
+export function rowIssues(r, zone) {
+  const issues = [];
+  if (!r.recipient_name) issues.push('اسم العميل فاضي');
+  if (!r.recipient_phone) issues.push('الموبايل فاضي');
+  else if (!PHONE_OK.test(r.recipient_phone)) issues.push('الموبايل لازم ١١ رقم يبدأ بـ 01');
+  if (!r.recipient_address) issues.push('العنوان فاضي');
+  if (!zone) issues.push(r.zone_name ? `المحافظة مش معروفة (${r.zone_name})` : 'المحافظة فاضية');
+  return issues;
+}
+
+export function downloadTemplate(zones) {
+  const sampleZone1 = zones[0]?.name || 'القاهرة';
+  const sampleZone2 = zones[1]?.name || 'الجيزة';
+  const sampleZone3 = zones[2]?.name || 'الإسكندرية';
+
+  const templateData = [
+    {
+      'اسم المستلم': 'محمد سمير عبدالله',
+      'رقم الهاتف': '01012345678',
+      'المحافظة': sampleZone1,
+      'المدينة': 'مدينة نصر',
+      'العنوان': 'شارع مكرم عبيد عمارة 12 الدور 4',
+      'وصف الشحنة': 'طقم ملابس قطن مقاس L',
+      'مبلغ التحصيل': 750,
+      'طريقة الدفع': 'دفع عند الاستلام',
+      'الوزن': 1.2,
+      'عدد القطع': 1,
+      'ملاحظات': 'الاتصال قبل الوصول بنصف ساعة',
+    },
+    {
+      'اسم المستلم': 'نورهان أحمد علي',
+      'رقم الهاتف': '01198765432',
+      'المحافظة': sampleZone2,
+      'المدينة': 'المهندسين',
+      'العنوان': 'شارع شهاب برج النيل شقة 9',
+      'وصف الشحنة': 'شنطة جلد طبيعي + محفظة',
+      'مبلغ التحصيل': 1200,
+      'طريقة الدفع': 'دفع عند الاستلام',
+      'الوزن': 1,
+      'عدد القطع': 2,
+      'ملاحظات': 'مسموح بالفتح والمعاينة',
+    },
+    {
+      'اسم المستلم': 'كريم محمود حسن',
+      'رقم الهاتف': '01233445566',
+      'المحافظة': sampleZone3,
+      'المدينة': 'سموحة',
+      'العنوان': 'شارع فوزي معاذ عمارة 7',
+      'وصف الشحنة': 'سماعة بلوتوث لاسلكية',
+      'مبلغ التحصيل': 0,
+      'طريقة الدفع': 'مدفوع مسبقاً',
+      'الوزن': 0.5,
+      'عدد القطع': 1,
+      'ملاحظات': 'قابل للكسر',
+    },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(templateData);
+  ws['!cols'] = [
+    { wch: 22 }, { wch: 15 }, { wch: 16 }, { wch: 14 }, { wch: 32 },
+    { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 26 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'الشحنات');
+
+  const zonesSheet = XLSX.utils.json_to_sheet(
+    zones.map((z) => ({
+      'اسم المحافظة المعتمد': z.name,
+      'الكود': z.code,
+      'سعر الشحن': z.shipping_fee,
+      'مدة التوصيل': z.estimated_days,
+    }))
+  );
+  XLSX.utils.book_append_sheet(wb, zonesSheet, 'المحافظات المتاحة');
+  XLSX.writeFile(wb, 'قالب_استيراد_شحنات_AA_للشحن.xlsx');
+}
+
 
 export default function ExcelImportModal({
   open,
@@ -84,26 +181,10 @@ export default function ExcelImportModal({
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
-  const matchZoneLocal = (val) => {
-    const raw = String(val || '').trim();
-    if (!raw) return null;
-    const norm = normalizeKey(raw);
-    return (
-      zones.find((z) => z.code.toLowerCase() === raw.toLowerCase()) ||
-      zones.find((z) => normalizeKey(z.name) === norm) ||
-      zones.find((z) => normalizeKey(z.name).includes(norm) || norm.includes(normalizeKey(z.name))) ||
-      null
-    );
-  };
-
   const evaluatedRows = useMemo(() => {
     return rows.map((r, i) => {
-      const zone = matchZoneLocal(r.zone_name);
-      const issues = [];
-      if (!r.recipient_name) issues.push('اسم المستلم مطلوب');
-      if (!r.recipient_phone) issues.push('الهاتف مطلوب');
-      if (!r.recipient_address) issues.push('العنوان مطلوب');
-      if (!zone) issues.push(`محافظة غير مطابقة (${r.zone_name || 'فارغ'})`);
+      const zone = matchZone(zones, r.zone_name);
+      const issues = rowIssues(r, zone);
       return { ...r, _index: i + 2, _zone: zone, _issues: issues, _valid: issues.length === 0 };
     });
   }, [rows, zones]);
@@ -115,73 +196,6 @@ export default function ExcelImportModal({
   );
 
   if (!open) return null;
-
-  function downloadTemplate() {
-    const sampleZone1 = zones[0]?.name || 'القاهرة';
-    const sampleZone2 = zones[1]?.name || 'الجيزة';
-    const sampleZone3 = zones[2]?.name || 'الإسكندرية';
-
-    const templateData = [
-      {
-        'اسم المستلم': 'محمد سمير عبدالله',
-        'رقم الهاتف': '01012345678',
-        'المحافظة': sampleZone1,
-        'المدينة': 'مدينة نصر',
-        'العنوان': 'شارع مكرم عبيد عمارة 12 الدور 4',
-        'وصف الشحنة': 'طقم ملابس قطن مقاس L',
-        'مبلغ التحصيل': 750,
-        'طريقة الدفع': 'دفع عند الاستلام',
-        'الوزن': 1.2,
-        'عدد القطع': 1,
-        'ملاحظات': 'الاتصال قبل الوصول بنصف ساعة',
-      },
-      {
-        'اسم المستلم': 'نورهان أحمد علي',
-        'رقم الهاتف': '01198765432',
-        'المحافظة': sampleZone2,
-        'المدينة': 'المهندسين',
-        'العنوان': 'شارع شهاب برج النيل شقة 9',
-        'وصف الشحنة': 'شنطة جلد طبيعي + محفظة',
-        'مبلغ التحصيل': 1200,
-        'طريقة الدفع': 'دفع عند الاستلام',
-        'الوزن': 1,
-        'عدد القطع': 2,
-        'ملاحظات': 'مسموح بالفتح والمعاينة',
-      },
-      {
-        'اسم المستلم': 'كريم محمود حسن',
-        'رقم الهاتف': '01233445566',
-        'المحافظة': sampleZone3,
-        'المدينة': 'سموحة',
-        'العنوان': 'شارع فوزي معاذ عمارة 7',
-        'وصف الشحنة': 'سماعة بلوتوث لاسلكية',
-        'مبلغ التحصيل': 0,
-        'طريقة الدفع': 'مدفوع مسبقاً',
-        'الوزن': 0.5,
-        'عدد القطع': 1,
-        'ملاحظات': 'قابل للكسر',
-      },
-    ];
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(templateData);
-    ws['!cols'] = [
-      { wch: 22 }, { wch: 15 }, { wch: 16 }, { wch: 14 }, { wch: 32 },
-      { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 26 },
-    ];
-    XLSX.utils.book_append_sheet(wb, ws, 'الشحنات');
-
-    const zonesSheet = XLSX.utils.json_to_sheet(
-      zones.map((z) => ({
-        'اسم المحافظة المعتمد': z.name,
-        'الكود': z.code,
-        'سعر الشحن': z.shipping_fee,
-        'مدة التوصيل': z.estimated_days,
-      }))
-    );
-    XLSX.utils.book_append_sheet(wb, zonesSheet, 'المحافظات المتاحة');
-    XLSX.writeFile(wb, 'قالب_استيراد_شحنات_AA_للشحن.xlsx');
-  }
 
   function handleFileChange(e) {
     const file = e.target.files?.[0];
@@ -307,7 +321,7 @@ export default function ExcelImportModal({
                   <div className="text-xs font-bold text-slate-300">1. حمّل قالب الإكسل الجاهز</div>
                   <button
                     type="button"
-                    onClick={downloadTemplate}
+                    onClick={() => downloadTemplate(zones)}
                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-400/35 bg-teal-400/15 px-3.5 py-2.5 text-xs font-extrabold text-teal-300 hover:bg-teal-400/25 cursor-pointer"
                   >
                     <Download className="h-4 w-4" />

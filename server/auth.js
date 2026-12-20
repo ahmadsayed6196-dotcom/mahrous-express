@@ -89,6 +89,7 @@ export function hydrateUser(userId) {
     ...user,
     merchant_id: merchant ? merchant.id : null,
     store_name: merchant ? merchant.store_name : null,
+    custom_discount: merchant ? merchant.custom_discount : null, // the merchant's own price discount, for the fee preview
     courier_id: courier ? courier.id : null,
     courier_zone_id: courier ? courier.zone_id : null,
   };

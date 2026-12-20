@@ -295,6 +295,20 @@ button.cx-card:active { background: var(--surface-2); }
 .cx-sheet-bg { background: rgba(0, 0, 0, 0.45); }
 .cx-toast { background: var(--primary); color: var(--on-primary); border-radius: 14px; }
 
+/* merchant app: filter chips, desktop table, top tabs */
+.cx-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.cx-chip[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.cx-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.cx-table th { text-align: start; font-size: 13px; font-weight: 800; color: var(--text-2); background: var(--surface-2); padding: 10px 12px; }
+.cx-table td { padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+.cx-table tbody tr:hover { background: var(--surface-2); }
+.cx-table tr.is-bad td { background: var(--bad-soft); }
+.cx-check { width: 22px; height: 22px; accent-color: var(--primary); cursor: pointer; }
+.cx-tabs button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.cx-tabs button[aria-current='page'] { background: var(--surface-2); color: var(--text); box-shadow: inset 0 -3px 0 var(--brand); }
+.cx-field-error { color: var(--bad-text); font-size: 14px; font-weight: 700; margin-top: 4px; }
+.cx-input[aria-invalid='true'] { border-color: var(--bad); }
+
 /* shared components (install button, notifications prompt) are dark-styled for the admin app; reskin them here */
 .cx .lux-card { background: var(--surface); border-color: var(--line); box-shadow: none; color: var(--text); }
 .cx .lux-card .text-white, .cx .lux-card [class*='text-slate-'] { color: var(--text-2); }

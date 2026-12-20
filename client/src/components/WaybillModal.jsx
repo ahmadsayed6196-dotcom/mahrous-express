@@ -155,7 +155,14 @@ export default function WaybillModal({ shipment, shipments, settings: saved = {}
     localStorage.setItem('waybill_two_up', v ? '1' : '0');
   };
   const list = Array.isArray(shipments) && shipments.length > 0 ? shipments : shipment ? [shipment] : [];
-  if (list.length === 0) return null;
+  const isOpen = list.length > 0;
+  React.useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+  if (!isOpen) return null;
 
   const pages = list.map((item, i) => (
     // 'a6x2': two A6 waybills per A4 sheet, new page after every second one
