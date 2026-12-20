@@ -18,6 +18,7 @@ import {
   LogOut,
   Download,
   FileSpreadsheet,
+  ChevronLeft,
 } from 'lucide-react';
 import { apiRequest, formatCurrency, formatDateTime, displayStatus } from '../lib/api';
 import { TopBar, BottomBar, Empty } from '../components/cx';
@@ -429,7 +430,7 @@ function ListTab({ filter, setFilter, focusSearch, open, print }) {
   );
 }
 
-function MoneyTab({ data, onRetry }) {
+function MoneyTab({ data, onRetry, openSettlement }) {
   if (data.phase === 'loading') return <Skeleton />;
   if (data.phase === 'failed') return <ErrorBox text="مقدرناش نجيب حساب الفلوس." onRetry={onRetry} />;
   const { stats: st, settlements } = data;
@@ -458,8 +459,7 @@ function MoneyTab({ data, onRetry }) {
         <h2 className="mb-1 text-[17px] font-extrabold">إزاي اتحسب</h2>
         {line(`اتحصّل من العملاء (${ships(Number(st.pending_delivered_count || 0))})`, st.pending_collected || 0)}
         {line('مصاريف الشحن', st.pending_delivery_fees || 0, '− ')}
-        {Number(st.pending_return_charges || 0) !== 0 &&
-          line(`مصاريف المرتجعات (${num(st.pending_returned_count)})`, st.pending_return_charges || 0, '− ')}
+        {Number(st.pending_return_charges || 0) !== 0 && line(`مصاريف المرتجعات (${num(st.pending_returned_count)})`, st.pending_return_charges || 0, '− ')}
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t pt-2 font-extrabold" style={{ borderColor: 'var(--line-strong)' }}>
           <span>{pending < 0 ? 'عليك' : 'صافي ليك'}</span>
           <span className="t-money">{formatCurrency(Math.abs(pending))}</span>
@@ -471,20 +471,150 @@ function MoneyTab({ data, onRetry }) {
       ) : (
         <ul className="cx-card">
           {settlements.map((st2, i) => (
-            <li key={st2.id} className="flex items-center justify-between gap-3 p-3" style={i ? { borderTop: '1px solid var(--line)' } : undefined}>
-              <div>
-                <div className="text-[15px] font-bold">{formatDateTime(st2.created_at)}</div>
-                <div className="text-[14px] t-2">
-                  {ships(st2.shipments_count)}
-                  {st2.payment_method ? ` · ${st2.payment_method}` : ''}
+            <li key={st2.id} style={i ? { borderTop: '1px solid var(--line)' } : undefined}>
+              <button
+                onClick={() => openSettlement(st2)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent p-3 text-start"
+                style={{ color: 'inherit', font: 'inherit' }}
+              >
+                <div>
+                  <div className="text-[15px] font-bold">{formatDateTime(st2.created_at)}</div>
+                  <div className="text-[14px] t-2">
+                    {ships(st2.shipments_count)}
+                    {st2.payment_method ? ` · ${st2.payment_method}` : ''}
+                  </div>
                 </div>
-              </div>
-              <div className="t-money text-[17px]">{formatCurrency(st2.net_amount)}</div>
+                <div className="flex items-center gap-2">
+                  <span className="t-money text-[17px]">{formatCurrency(st2.net_amount)}</span>
+                  <ChevronLeft className="h-5 w-5 t-2" aria-hidden />
+                </div>
+              </button>
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+// One payout: which shipments it paid for, and how the amount adds up (same split as the money tab).
+function SettlementScreen({ st, back, open }) {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    apiRequest(`/api/shipments?settlement_id=${st.id}`)
+      .then((r) => setRows(r.shipments))
+      .catch(() => setFailed(true));
+  };
+  useEffect(load, [st.id]);
+
+  const collectedOf = (s) => (s.status === 'delivered' && s.payment_type === 'cod' ? Number(s.cod_amount) : 0);
+  const sum = (f) => (rows || []).reduce((a, s) => a + f(s), 0);
+  const delivered = (rows || []).filter((s) => s.status === 'delivered');
+  const returned = (rows || []).filter((s) => s.status === 'returned' && Number(s.merchant_net) !== 0);
+  const collected = sum(collectedOf);
+  const fees = delivered.reduce((a, s) => a + collectedOf(s) - Number(s.merchant_net), 0);
+  const returnCharges = returned.reduce((a, s) => a - Number(s.merchant_net), 0);
+  const net = Number(st.net_amount);
+
+  function exportExcel() {
+    const ws = XLSX.utils.json_to_sheet(
+      rows.map((s) => ({
+        'رقم البوليصة': s.tracking_number,
+        العميل: s.recipient_name,
+        المنطقة: area(s),
+        الحالة: (STATUS_TEXT[displayStatus(s)] || [s.status])[0],
+        اتحصّل: collectedOf(s),
+        'صافي ليك': Number(s.merchant_net),
+      })),
+    );
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'التحويل');
+    XLSX.writeFile(wb, `تحويل-${st.reference_no}.xlsx`);
+  }
+  const line = (label, value, sign = '') => (
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <span>{label}</span>
+      <span className="t-money">
+        {sign}
+        {formatCurrency(value)}
+      </span>
+    </div>
+  );
+
+  return (
+    <>
+      <TopBar title="تفاصيل التحويل" onBack={back} />
+      <main className="mx-auto max-w-2xl space-y-3 px-4 pt-4 pb-10">
+        <div className="cx-card cx-card--strong p-4">
+          <div className="text-[15px] font-bold t-2">{net < 0 ? 'اتخصم منك' : 'اتحوّلك'}</div>
+          <div className="t-money text-[34px] leading-tight">{formatCurrency(Math.abs(net))}</div>
+          <div className="text-[14px] t-2">
+            {formatDateTime(st.created_at)} · {st.payment_method}
+          </div>
+          <div className="text-[14px] t-2">
+            رقم التحويل <bdi dir="ltr">{st.reference_no}</bdi>
+          </div>
+        </div>
+        {failed ? (
+          <ErrorBox text="مقدرناش نجيب شحنات التحويل ده." onRetry={load} />
+        ) : !rows ? (
+          <Skeleton />
+        ) : (
+          <>
+            <div className="cx-card p-4 text-[15px]">
+              <h2 className="mb-1 text-[17px] font-extrabold">إزاي اتحسب</h2>
+              {line(`اتحصّل من العملاء (${ships(delivered.length)})`, collected)}
+              {line('مصاريف الشحن', fees, '− ')}
+              {returnCharges !== 0 && line(`مصاريف المرتجعات (${num(returned.length)})`, returnCharges, '− ')}
+              <div className="mt-1 flex items-baseline justify-between gap-3 border-t pt-2 font-extrabold" style={{ borderColor: 'var(--line-strong)' }}>
+                <span>{net < 0 ? 'عليك' : 'صافي ليك'}</span>
+                <span className="t-money">{formatCurrency(Math.abs(net))}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <h2 className="text-[17px] font-extrabold">الشحنات اللي في التحويل ({num(rows.length)})</h2>
+              {rows.length > 0 && (
+                <button onClick={exportExcel} className="cx-btn cx-btn--line !min-h-11 text-[15px]">
+                  <FileSpreadsheet className="h-5 w-5" aria-hidden /> نزّل إكسل
+                </button>
+              )}
+            </div>
+            {rows.length === 0 ? (
+              <Empty title="مفيش شحنات ظاهرة للتحويل ده" text="لو محتاج تفاصيله كلّم المكتب وقولهم رقم التحويل." />
+            ) : (
+              <ul className="cx-card">
+                {rows.map((s, i) => {
+                  const n = Number(s.merchant_net);
+                  return (
+                    <li key={s.id} style={i ? { borderTop: '1px solid var(--line)' } : undefined}>
+                      <button
+                        onClick={() => open(s.id)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent p-3 text-start"
+                        style={{ color: 'inherit', font: 'inherit' }}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-[16px] font-bold">{s.recipient_name}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[14px] t-2">
+                            <bdi dir="ltr">{s.tracking_number}</bdi>
+                            <StatusPill s={s} />
+                          </div>
+                        </div>
+                        <span className="t-money shrink-0 text-[16px]" style={n < 0 ? { color: 'var(--bad-text)' } : undefined}>
+                          {n < 0 ? '− ' : ''}
+                          {formatCurrency(Math.abs(n))}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </main>
+    </>
   );
 }
 
@@ -1043,7 +1173,6 @@ function ImportScreen({ user, zones, back, print, onAdded }) {
                             )}
                           </td>
                           <td className="t-money">{r.payment_type === 'cod' ? formatCurrency(r.cod_amount) : 'مدفوعة'}</td>
-
                         </tr>
                       ))}
                     </tbody>
@@ -1161,6 +1290,7 @@ export default function MerchantAppShell({ user, zones = [], settings = {}, onLo
 
   let screen = null;
   if (top?.name === 'detail') screen = <DetailScreen key={top.id} id={top.id} back={back} print={print} />;
+  if (top?.name === 'settlement') screen = <SettlementScreen key={top.st.id} st={top.st} back={back} open={(id) => open({ name: 'detail', id })} />;
   if (top?.name === 'new') screen = <NewShipmentScreen user={user} zones={zones} back={back} print={print} onAdded={refresh} />;
   if (top?.name === 'import') screen = <ImportScreen user={user} zones={zones} back={back} print={print} onAdded={refresh} />;
 
@@ -1207,7 +1337,7 @@ export default function MerchantAppShell({ user, zones = [], settings = {}, onLo
                 print={print}
               />
             )}
-            {tab === 'money' && <MoneyTab data={home} onRetry={loadHome} />}
+            {tab === 'money' && <MoneyTab data={home} onRetry={loadHome} openSettlement={(st) => open({ name: 'settlement', st })} />}
             {tab === 'profile' && <ProfileTab user={user} theme={theme} setTheme={setTheme} onOpenPublicTrack={onOpenPublicTrack} onLogout={onLogout} />}
           </main>
           <nav className="cx-nav fixed inset-x-0 bottom-0 z-30 px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden" aria-label="التطبيق">

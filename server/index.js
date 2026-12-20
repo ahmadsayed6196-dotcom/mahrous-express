@@ -1004,6 +1004,11 @@ app.get('/api/shipments', requireAuth, (req, res) => {
     conditions.push('s.status = ?');
     params.push(String(status));
   }
+  // the shipments one payout covered (role filter above keeps it to the caller's own)
+  if (req.query.settlement_id) {
+    conditions.push('s.merchant_settlement_id = ?');
+    params.push(Number(req.query.settlement_id));
+  }
   if (zone_id) {
     conditions.push('s.zone_id = ?');
     params.push(Number(zone_id));
