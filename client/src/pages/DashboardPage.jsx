@@ -196,12 +196,12 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
               const totalPct = Math.max(10, Math.round((Number(d.total) / maxDay) * 100));
               const delPct = Number(d.delivered) > 0 ? Math.max(10, Math.round((Number(d.delivered) / maxDay) * 100)) : 0;
               return (
-                <div key={d.day} className="flex flex-1 flex-col items-center gap-2 h-full justify-end">
+                <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-2 h-full justify-end">
                   <div className="flex items-end gap-1.5 h-36 w-full justify-center">
                     <div className="flex flex-col items-center h-full justify-end">
                       <span className="mb-1 text-[11px] font-bold text-amber-300 tabular-nums">{d.total}</span>
                       <div
-                        className="w-5 sm:w-7 rounded-t-lg bg-gradient-to-t from-amber-500/80 to-amber-300 shadow-lg shadow-amber-500/15 transition-all"
+                        className="w-3.5 sm:w-7 rounded-t-lg bg-gradient-to-t from-amber-500/80 to-amber-300 shadow-lg shadow-amber-500/15 transition-all"
                         style={{ height: `${totalPct}%` }}
                       />
                     </div>
@@ -209,13 +209,13 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
                       <div className="flex flex-col items-center h-full justify-end">
                         <span className="mb-1 text-[11px] font-bold text-teal-300 tabular-nums">{d.delivered}</span>
                         <div
-                          className="w-5 sm:w-7 rounded-t-lg bg-gradient-to-t from-teal-600/80 to-teal-300 shadow-lg shadow-teal-500/15 transition-all"
+                          className="w-3.5 sm:w-7 rounded-t-lg bg-gradient-to-t from-teal-600/80 to-teal-300 shadow-lg shadow-teal-500/15 transition-all"
                           style={{ height: `${delPct}%` }}
                         />
                       </div>
                     )}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-400 whitespace-nowrap">
+                  <div className="text-center text-[11px] font-semibold leading-tight text-slate-400 sm:whitespace-nowrap">
                     {formatShortDate(d.day)}
                   </div>
                 </div>
@@ -296,8 +296,8 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
-            <thead className="bg-white/[0.03] text-xs font-bold text-slate-400 border-b border-white/8">
+          <table className="cards-sm w-full text-right text-sm">
+            <thead className="bg-white/[0.03] text-xs font-bold text-slate-400 border-b border-white/8 max-md:hidden">
               <tr>
                 <th className="px-6 py-3.5">رقم التتبع</th>
                 <th className="px-4 py-3.5">المستلم والمنطقة</th>
@@ -311,30 +311,31 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
             <tbody className="divide-y divide-white/[0.06]">
               {(data.recentShipments || []).map((s) => (
                 <tr key={s.id} className="hover:bg-white/[0.03] transition">
-                  <td className="px-6 py-3.5 font-mono text-xs font-extrabold text-amber-300">{s.tracking_number}</td>
-                  <td className="px-4 py-3.5">
+                  <td data-cell="tracking" className="px-6 py-3.5 font-mono text-xs font-extrabold text-amber-300">{s.tracking_number}</td>
+                  <td data-cell="recipient" className="px-4 py-3.5">
                     <div className="font-bold text-white">{s.recipient_name}</div>
                     <div className="text-xs text-slate-400">
                       {s.zone_name} — {s.recipient_city}
                     </div>
                   </td>
                   {user.role !== 'merchant' && (
-                    <td className="px-4 py-3.5 text-xs font-semibold text-slate-300">{s.merchant_store}</td>
+                    <td data-cell="merchant" className="px-4 py-3.5 text-xs font-semibold text-slate-300">{s.merchant_store}</td>
                   )}
-                  <td className="px-4 py-3.5 text-xs text-slate-400">
+                  <td data-cell="courier" className="px-4 py-3.5 text-xs text-slate-400">
                     {s.courier_name || <span className="text-slate-600">غير مسند</span>}
                   </td>
-                  <td className="px-4 py-3.5 font-extrabold tabular-nums text-white">
+                  <td data-cell="amount" className="px-4 py-3.5 font-extrabold tabular-nums text-white">
                     {s.payment_type === 'cod' ? formatCurrency(s.cod_amount) : <span className="text-xs text-teal-400">مدفوع مسبقاً</span>}
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td data-cell="status" className="px-4 py-3.5">
                     <StatusBadge status={displayStatus(s)} />
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td data-cell="actions" className="px-4 py-3.5">
                     <div className="flex items-center justify-center gap-1.5">
                       <button
                         onClick={() => onSelectShipment(s.id)}
                         title="التفاصيل"
+                        aria-label={`تفاصيل ${s.tracking_number}`}
                         className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:border-teal-400/40 hover:text-teal-300 cursor-pointer"
                       >
                         <Eye className="h-4 w-4" />
@@ -342,6 +343,7 @@ export default function DashboardPage({ user, onOpenCreate, onSelectShipment, on
                       <button
                         onClick={() => onPrintWaybill(s.id)}
                         title="طباعة البوليصة"
+                        aria-label={`طباعة بوليصة ${s.tracking_number}`}
                         className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:border-amber-400/40 hover:text-amber-300 cursor-pointer"
                       >
                         <Printer className="h-4 w-4" />

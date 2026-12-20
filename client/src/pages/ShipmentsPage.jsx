@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Search,
@@ -26,6 +26,8 @@ const STATUS_TABS = [
   { key: 'returned_to_merchant', label: 'اتسلّمت للتاجر' },
 ];
 
+const PAGE_SIZE = 100;
+
 export default function ShipmentsPage({
   user,
   zones = [],
@@ -39,6 +41,7 @@ export default function ShipmentsPage({
   onDataChanged,
 }) {
   const [shipments, setShipments] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -48,34 +51,47 @@ export default function ShipmentsPage({
   const [scanCode, setScanCode] = useState('');
   const [scanMsg, setScanMsg] = useState('');
 
-  async function loadShipments() {
+  function filterQuery() {
+    const qs = new URLSearchParams();
+    if (search.trim()) qs.set('search', search.trim());
+    if (status !== 'all') qs.set('status', status);
+    if (zoneId) qs.set('zone_id', zoneId);
+    if (courierId) qs.set('courier_id', courierId);
+    return qs;
+  }
+
+  // loads the first page; "عرض المزيد" appends the next one; `keep` reloads as many rows as are shown (after an edit)
+  async function loadShipments(more = false, keep = false) {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (search.trim()) qs.set('search', search.trim());
-      if (status !== 'all') qs.set('status', status);
-      if (zoneId) qs.set('zone_id', zoneId);
-      if (courierId) qs.set('courier_id', courierId);
+      const qs = filterQuery();
+      qs.set('limit', more || !keep ? PAGE_SIZE : Math.max(PAGE_SIZE, shipments.length));
+      qs.set('offset', more ? shipments.length : 0);
       const data = await apiRequest(`/api/shipments?${qs.toString()}`);
-      setShipments(data.shipments || []);
-      setSelectedIds([]);
+      setShipments((list) => (more ? [...list, ...(data.shipments || [])] : data.shipments || []));
+      setTotal(data.total || 0);
+      if (!more) setSelectedIds([]);
     } finally {
       setLoading(false);
     }
   }
 
+  const filtersKey = [search, status, zoneId, courierId].join('|');
+  const lastFilters = useRef(null);
   useEffect(() => {
-    const t = setTimeout(loadShipments, 150);
+    const keep = lastFilters.current === filtersKey; // same filters: a data refresh, so keep the rows already shown
+    lastFilters.current = filtersKey;
+    const t = setTimeout(() => loadShipments(false, keep), 150);
     return () => clearTimeout(t);
-  }, [search, status, zoneId, courierId, refreshKey]);
+  }, [filtersKey, refreshKey]);
 
   async function quickAssign(shipmentId, newCourierId) {
     await apiRequest(`/api/shipments/${shipmentId}/assign`, {
       method: 'PATCH',
       body: { courier_id: newCourierId ? Number(newCourierId) : null },
     });
-    loadShipments();
-    onDataChanged?.();
+    if (onDataChanged) onDataChanged(); // refreshes this list too, keeping the rows shown
+    else loadShipments(false, true);
   }
 
   async function handleBarcodeScan(e) {
@@ -103,8 +119,10 @@ export default function ShipmentsPage({
     else setSelectedIds(shipments.map((s) => s.id));
   }
 
-  function exportToExcel() {
-    const rows = shipments.map((s) => ({
+  async function exportToExcel() {
+    // every shipment matching the filters, not only the loaded page
+    const { shipments: all = [] } = await apiRequest(`/api/shipments?${filterQuery().toString()}`);
+    const rows = all.map((s) => ({
       'رقم البوليصة': s.tracking_number,
       'التاجر': s.merchant_store,
       'اسم المستلم': s.recipient_name,
@@ -132,7 +150,7 @@ export default function ShipmentsPage({
         <div>
           <h1 className="text-2xl font-black text-white">إدارة الشحنات والبوالص</h1>
           <p className="mt-0.5 text-sm text-slate-400">
-            بحث سريع، استيراد إكسل، مسح باركود، وطباعة جماعية ({shipments.length} شحنة)
+            بحث سريع، استيراد إكسل، مسح باركود، وطباعة جماعية ({total} شحنة)
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -165,7 +183,7 @@ export default function ShipmentsPage({
             </button>
           )}
           <button
-            onClick={loadShipments}
+            onClick={() => loadShipments()}
             title="تحديث"
             className="inline-flex items-center rounded-xl border border-white/12 bg-white/5 p-2.5 text-slate-300 hover:bg-white/10 cursor-pointer"
           >
@@ -276,16 +294,20 @@ export default function ShipmentsPage({
       {/* Wide Spacious Shipments Table */}
       <div className="lux-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-sm">
+          <table className="cards-sm w-full text-right text-sm">
             <thead className="bg-white/[0.03] text-xs font-bold text-slate-400 border-b border-white/10">
               <tr>
                 <th className="px-4 py-3.5 w-10">
-                  <input
-                    type="checkbox"
-                    checked={shipments.length > 0 && selectedIds.length === shipments.length}
-                    onChange={toggleSelectAll}
-                    className="h-4 w-4 accent-amber-400 rounded"
-                  />
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={shipments.length > 0 && selectedIds.length === shipments.length}
+                      onChange={toggleSelectAll}
+                      aria-label="تحديد الكل"
+                      className="h-4 w-4 accent-amber-400 rounded"
+                    />
+                    <span className="md:hidden">تحديد الكل</span>
+                  </label>
                 </th>
                 <th className="px-4 py-3.5">رقم البوليصة</th>
                 <th className="px-4 py-3.5">العميل المستلم</th>
@@ -298,7 +320,7 @@ export default function ShipmentsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {loading ? (
+              {loading && shipments.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-14 text-center text-sm text-slate-500">
                     جاري تحميل الشحنات...
@@ -313,15 +335,16 @@ export default function ShipmentsPage({
               ) : (
                 shipments.map((s) => (
                   <tr key={s.id} className="hover:bg-white/[0.03] transition">
-                    <td className="px-4 py-3.5">
+                    <td data-cell="check" className="px-4 py-3.5">
                       <input
                         type="checkbox"
+                        aria-label={`تحديد ${s.tracking_number}`}
                         checked={selectedIds.includes(s.id)}
                         onChange={() => toggleSelect(s.id)}
                         className="h-4 w-4 accent-amber-400 rounded"
                       />
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="tracking" className="px-4 py-3.5">
                       <button
                         onClick={() => onSelectShipment(s.id)}
                         className="font-mono text-xs font-extrabold text-amber-300 hover:underline cursor-pointer"
@@ -330,24 +353,25 @@ export default function ShipmentsPage({
                       </button>
                       <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]">{s.item_description}</div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="recipient" className="px-4 py-3.5">
                       <div className="font-bold text-white">{s.recipient_name}</div>
                       <div className="text-xs text-slate-400 tabular-nums" dir="ltr">
                         {s.recipient_phone}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="zone" className="px-4 py-3.5">
                       <div className="text-xs font-bold text-slate-200">{s.zone_name}</div>
                       <div className="text-[11px] text-slate-400">{s.recipient_city}</div>
                     </td>
                     {user.role !== 'merchant' && (
-                      <td className="px-4 py-3.5 text-xs font-semibold text-slate-300">{s.merchant_store}</td>
+                      <td data-cell="merchant" className="px-4 py-3.5 text-xs font-semibold text-slate-300">{s.merchant_store}</td>
                     )}
-                    <td className="px-4 py-3.5">
+                    <td data-cell="courier" className="px-4 py-3.5">
                       {user.role === 'admin' && !['delivered', 'returned', 'cancelled'].includes(s.status) ? (
                         <select
                           value={s.courier_id || ''}
                           onChange={(e) => quickAssign(s.id, e.target.value)}
+                          aria-label={`مندوب ${s.tracking_number}`}
                           className="lux-input rounded-lg px-2 py-1 text-xs font-medium"
                         >
                           <option value="">غير مسند</option>
@@ -361,7 +385,7 @@ export default function ShipmentsPage({
                         <span className="text-xs text-slate-300">{s.courier_name || '—'}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="amount" className="px-4 py-3.5">
                       <div className="font-extrabold text-white tabular-nums">
                         {s.payment_type === 'cod' ? formatCurrency(s.cod_amount) : <span className="text-teal-400 text-xs">مدفوع مسبقاً</span>}
                       </div>
@@ -369,10 +393,10 @@ export default function ShipmentsPage({
                         شحن: {formatCurrency(s.shipping_fee)}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="status" className="px-4 py-3.5">
                       <StatusBadge status={displayStatus(s)} />
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-cell="actions" className="px-4 py-3.5">
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => onSelectShipment(s.id)}
@@ -384,6 +408,7 @@ export default function ShipmentsPage({
                         <button
                           onClick={() => onPrintWaybill(s.id)}
                           title="طباعة البوليصة"
+                          aria-label={`طباعة بوليصة ${s.tracking_number}`}
                           className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:border-amber-400/50 hover:bg-amber-400/15 hover:text-amber-300 transition cursor-pointer"
                         >
                           <Printer className="h-4 w-4" />
@@ -396,6 +421,18 @@ export default function ShipmentsPage({
             </tbody>
           </table>
         </div>
+        {shipments.length < total && (
+          <div className="flex flex-col items-center gap-2 border-t border-white/10 p-4">
+            <span className="text-xs text-slate-400">معروض {shipments.length} من {total} شحنة</span>
+            <button
+              onClick={() => loadShipments(true)}
+              disabled={loading}
+              className="rounded-xl border border-white/12 bg-white/5 px-6 py-2.5 text-sm font-bold text-slate-200 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+            >
+              {loading ? 'جاري التحميل...' : 'عرض المزيد'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

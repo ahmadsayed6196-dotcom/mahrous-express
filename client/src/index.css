@@ -163,3 +163,33 @@
     display: table-row-group; /* totals once, at the end */
   }
 }
+
+/* Phones: each table row becomes a card, so status, amount and actions stay visible without sideways scrolling.
+   Cells are placed by their data-cell name. */
+@media (max-width: 767.98px) {
+  .cards-sm, .cards-sm tbody { display: block; }
+  .cards-sm thead th:not(:first-child) { display: none; }
+  .cards-sm thead, .cards-sm thead tr { display: block; }
+  .cards-sm tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; padding: 0.9rem 1rem; }
+  .cards-sm tbody td { display: block; padding: 0 !important; }
+  .cards-sm td[colspan] { width: 100%; }
+  .cards-sm td[data-cell] { width: calc(50% - 0.375rem); min-width: 0; }
+  .cards-sm td[data-cell='check'] { width: auto; order: 0; }
+  .cards-sm td[data-cell='tracking'] { flex: 1 0 auto; width: auto; min-width: auto; order: 1; }
+  .cards-sm td[data-cell='status'] { width: auto; order: 2; }
+  .cards-sm td[data-cell='recipient'] { order: 3; }
+  .cards-sm td[data-cell='amount'] { order: 4; text-align: left; }
+  .cards-sm td[data-cell='zone'] { order: 5; }
+  .cards-sm td[data-cell='merchant'] { order: 6; text-align: left; }
+  .cards-sm td[data-cell='courier'] { order: 7; }
+  .cards-sm td[data-cell='actions'] { order: 8; width: 100%; }
+  .cards-sm td[data-cell='actions'] > div { justify-content: flex-end; }
+  .cards-sm td[data-cell='actions'] button { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; }
+  .cards-sm td[data-cell='courier'] select { width: 100%; min-height: 2.75rem; }
+}
+
+/* Pinch-zoom is allowed; keep taps snappy (no double-tap zoom) and stop iPhone from zooming into inputs under 16px */
+html { touch-action: manipulation; }
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { font-size: max(16px, 1em) !important; }
+}

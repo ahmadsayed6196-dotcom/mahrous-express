@@ -1008,6 +1008,10 @@ app.get('/api/shipments', requireAuth, (req, res) => {
     params.push(q, q, q, q, q);
   }
 
+  // optional paging: ?limit=100&offset=200 (without limit everything is returned, as before)
+  const page = req.query.limit
+    ? [Math.min(500, Math.max(1, Math.trunc(Number(req.query.limit)) || 100)), Math.max(0, Math.trunc(Number(req.query.offset)) || 0)]
+    : [];
   const shipments = db
     .prepare(
       `SELECT s.*,
@@ -1022,11 +1026,16 @@ app.get('/api/shipments', requireAuth, (req, res) => {
       JOIN zones z ON z.id = s.zone_id
       LEFT JOIN couriers c ON c.id = s.courier_id
       WHERE ${conditions.join(' AND ')}
-      ORDER BY s.created_at DESC, s.id DESC`
+      ORDER BY s.created_at DESC, s.id DESC${page.length ? ' LIMIT ? OFFSET ?' : ''}`
     )
-    .all(...params);
+    .all(...params, ...page);
 
-  res.json({ shipments });
+  // paged callers (the shipments table) also get the total so they can offer "show more"
+  if (!page.length) return res.json({ shipments });
+  const { total } = db
+    .prepare(`SELECT COUNT(*) AS total FROM shipments s JOIN merchants m ON m.id = s.merchant_id WHERE ${conditions.join(' AND ')}`)
+    .get(...params);
+  res.json({ shipments, total });
 });
 
 app.get('/api/shipments/by-tracking/:trackingNumber', requireAuth, (req, res) => {
