@@ -24,7 +24,7 @@ import {
 import { apiRequest, formatCurrency } from '../lib/api';
 import { TopBar } from '../components/cx';
 import InstallAppButton from '../components/InstallAppButton';
-import ShipmentsPage from './ShipmentsPage';
+import ShipmentsTab from './AdminShipments';
 import CouriersTab from './AdminCouriers';
 import MerchantsPage from './MerchantsPage';
 import FinancePage from './FinancePage';
@@ -77,7 +77,7 @@ function SearchBox({ onFind, inputRef, className = '' }) {
     }
   }
   return (
-    <form role="search" onSubmit={submit} className={`relative ${className}`}>
+    <form role="search" aria-label="دوّر على أي شحنة" onSubmit={submit} className={`relative ${className}`}>
       <label htmlFor={id} className="sr-only">
         دوّر على شحنة
       </label>
@@ -376,7 +376,6 @@ export default function AdminAppShell({
   openNew,
   openImport,
   printList,
-  printOne,
   onLogout,
   onOpenPublicTrack,
   children,
@@ -385,6 +384,7 @@ export default function AdminAppShell({
   const [tab, setTab] = useState('home');
   const [sub, setSub] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const [home, setHome] = useState({ phase: 'loading' });
   const searchRef = useRef(null);
@@ -443,7 +443,10 @@ export default function AdminAppShell({
     const r = await apiRequest(`/api/shipments?search=${encodeURIComponent(q)}&limit=2`);
     const exact = r.shipments?.find((s) => s.tracking_number === q);
     if (exact || r.shipments?.length === 1) openShipment((exact || r.shipments[0]).id);
-    else if (r.shipments?.length) go('shipments');
+    else if (r.shipments?.length) {
+      setQuery(q);
+      go('shipments');
+    }
     return r.shipments?.length || 0;
   }
 
@@ -484,22 +487,16 @@ export default function AdminAppShell({
         {tab === 'home' && <SearchBox onFind={find} className="mb-8 md:hidden" />}
         {tab === 'home' && <HomeTab user={user} data={home} onRetry={loadHome} go={go} openNew={openNew} openImport={openImport} />}
         {tab === 'shipments' && (
-          <div className="cx-legacy">
-            <ShipmentsPage
-              key={filter}
-              initialStatus={filter}
-              user={user}
-              zones={zones}
-              couriers={couriers}
-              refreshKey={refreshKey}
-              onOpenCreate={openNew}
-              onOpenExcelImport={openImport}
-              onSelectShipment={openShipment}
-              onPrintWaybill={printOne}
-              onBulkPrintWaybills={printList}
-              onDataChanged={onDataChanged}
-            />
-          </div>
+          <ShipmentsTab
+            filter={filter}
+            setFilter={setFilter}
+            query={query}
+            refreshKey={refreshKey}
+            openShipment={openShipment}
+            openNew={openNew}
+            openImport={openImport}
+            printList={printList}
+          />
         )}
         {tab === 'couriers' && (
           <CouriersTab

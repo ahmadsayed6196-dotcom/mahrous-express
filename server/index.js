@@ -194,6 +194,7 @@ function getShipmentFull(id) {
         m.owner_name AS merchant_owner,
         m.phone AS merchant_phone,
         m.address AS merchant_address,
+        m.charge_return_on_paid_shipping AS merchant_charges_paid_return,
         c.name AS courier_name,
         c.phone AS courier_phone,
         c.vehicle_type AS courier_vehicle,
@@ -1004,6 +1005,8 @@ app.get('/api/shipments', requireAuth, (req, res) => {
   } else if (status === 'today') {
     conditions.push('substr(s.created_at, 1, 10) = ?');
     params.push(nowLocal().slice(0, 10));
+  } else if (status === 'at_office') {
+    conditions.push("s.status IN ('pending', 'picked_up', 'in_hub')");
   } else if (status === 'with_courier') {
     // what a courier still owes the office: parcels out, returns not handed in, cash not handed over
     conditions.push(

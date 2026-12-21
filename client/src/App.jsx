@@ -25,6 +25,7 @@ import CourierPortalPage from './pages/CourierPortalPage';
 import CourierAppShell from './pages/CourierAppShell';
 import MerchantAppShell from './pages/MerchantAppShell';
 import AdminAppShell from './pages/AdminAppShell';
+import { ShipmentPanel } from './pages/AdminShipments';
 import MerchantsPage from './pages/MerchantsPage';
 import CouriersPage from './pages/CouriersPage';
 import ZonesPage from './pages/ZonesPage';
@@ -248,7 +249,6 @@ export default function App() {
         openNew={() => setCreateOpen(true)}
         openImport={() => setExcelImportOpen(true)}
         printList={setWaybillList}
-        printOne={openWaybill}
         onLogout={handleLogout}
         onOpenPublicTrack={() => setPublicTrackMode(true)}
       >
@@ -275,15 +275,19 @@ export default function App() {
             onImported={bumpRefresh}
             onBulkPrint={setWaybillList}
           />
-          <ShipmentDrawer
-            shipmentId={selectedShipmentId}
+        </div>
+        {selectedShipmentId && (
+          <ShipmentPanel
+            key={selectedShipmentId}
+            id={selectedShipmentId}
             onClose={() => setSelectedShipmentId(null)}
             user={user}
             couriers={couriers}
+            zones={zones}
             onUpdated={bumpRefresh}
-            onPrintWaybill={(s) => setWaybillList([s])}
+            print={(s) => setWaybillList([s])}
           />
-        </div>
+        )}
         <WaybillModal cx shipments={waybillList} settings={settings} onClose={() => setWaybillList([])} />
       </AdminAppShell>
     );
