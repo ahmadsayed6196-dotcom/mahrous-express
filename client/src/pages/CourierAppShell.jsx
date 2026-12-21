@@ -60,7 +60,8 @@ const readJson = (k, d) => {
 };
 const money = (s) => (s.payment_type === 'cod' ? formatCurrency(s.cod_amount) : 'مدفوعة');
 // Arabic counting: 1 شحنة واحدة, 2 شحنتين, 3-10 شحنات, 11+ شحنة
-const count = (n, one, two, few) => (n === 1 ? `${one} واحدة` : n === 2 ? two : `${n} ${n <= 10 ? few : one}`);
+const num = (n) => Number(n || 0).toLocaleString('ar-EG'); // same digits as formatCurrency and times
+const count = (n, one, two, few) => (n === 1 ? `${one} واحدة` : n === 2 ? two : `${num(n)} ${n <= 10 ? few : one}`);
 const ships = (n) => count(n, 'شحنة', 'شحنتين', 'شحنات');
 const ops = (n) => count(n, 'عملية', 'عمليتين', 'عمليات');
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -82,7 +83,7 @@ function StatusPill({ s, now }) {
     return (
       <span className="cx-pill cx-pill--warn">
         <Hourglass className="h-3.5 w-3.5" aria-hidden />
-        {left > 0 ? `هتتبعت بعد ${left} ث` : 'مستنية النت'}
+        {left > 0 ? `هتتبعت بعد ${num(left)} ث` : 'مستنية النت'}
       </span>
     );
   }
@@ -375,7 +376,7 @@ function PickupScreen({ shipments, toPickup, back, onDone }) {
         <div>
           <div className="flex items-baseline justify-between text-[17px] font-extrabold">
             <span>
-              اتمسح {picked.length}
+              اتمسح {num(picked.length)}
               {toPickup.length ? ` من ${Math.max(toPickup.length, picked.length)}` : ''}
             </span>
           </div>
@@ -689,17 +690,17 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
       <div className="space-y-3">
         <div className="cx-seg" role="tablist" aria-label="الشحنات">
           <button role="tab" aria-selected={filter === 'todo'} onClick={() => setFilter('todo')}>
-            لسه ({openCount})
+            لسه ({num(openCount)})
           </button>
           <button role="tab" aria-selected={filter === 'done'} onClick={() => setFilter('done')}>
-            خلصت النهارده ({doneToday.length})
+            خلصت النهارده ({num(doneToday.length)})
           </button>
         </div>
         {filter === 'todo' ? (
           <>
             <button onClick={() => open({ name: 'pickup' })} className="cx-btn cx-btn--line w-full">
               <ScanBarcode className="h-5 w-5" aria-hidden />
-              استلام شحنات{toPickup.length ? ` (${toPickup.length} مستنية)` : ''}
+              استلام شحنات{toPickup.length ? ` (${num(toPickup.length)} مستنية)` : ''}
             </button>
             {!openCount && !toPickup.length && (
               <Empty
@@ -718,11 +719,11 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
             {withMe.map((s, i) => (
               <ShipCard key={s.id} s={s} next={i === 0} now={now} onOpen={() => open({ name: 'detail', id: s.id })} />
             ))}
-            {later.length > 0 && <h2 className="pt-2 text-[15px] font-extrabold t-2">متأجلة ({later.length})</h2>}
+            {later.length > 0 && <h2 className="pt-2 text-[15px] font-extrabold t-2">متأجلة ({num(later.length)})</h2>}
             {later.map((s) => (
               <ShipCard key={s.id} s={s} now={now} onOpen={() => open({ name: 'detail', id: s.id })} />
             ))}
-            {toPickup.length > 0 && openCount > 0 && <h2 className="pt-2 text-[15px] font-extrabold t-2">لسه مستلمتهاش ({toPickup.length})</h2>}
+            {toPickup.length > 0 && openCount > 0 && <h2 className="pt-2 text-[15px] font-extrabold t-2">لسه مستلمتهاش ({num(toPickup.length)})</h2>}
             {openCount > 0 && toPickup.map((s) => <ShipCard key={s.id} s={s} now={now} onOpen={() => open({ name: 'detail', id: s.id })} />)}
           </>
         ) : doneToday.length ? (
@@ -745,7 +746,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
           <div className="t-money mt-1 text-[34px] leading-tight">{formatCurrency(finance.stats.cash_in_hand || 0)}</div>
           {unsettled.length > 0 && (
             <div className="text-[15px] t-2">
-              من {deliveries} تسليم{paidShipping ? ` + ${paidShipping} دفع شحن` : ''}
+              من {num(deliveries)} تسليم{paidShipping ? ` + ${num(paidShipping)} دفع شحن` : ''}
             </div>
           )}
         </div>
@@ -1031,7 +1032,7 @@ export default function CourierAppShell({ user, onLogout, onSwitchToDesktop }) {
                         style={{ background: 'var(--bad)', color: 'var(--on-bad)' }}
                         aria-label={ships(badge)}
                       >
-                        {badge}
+                        {num(badge)}
                       </span>
                     )}
                   </button>

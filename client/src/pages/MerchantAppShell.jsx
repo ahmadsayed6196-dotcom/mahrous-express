@@ -46,6 +46,14 @@ const REASONS = {
   refused: ['رفض', 'العميل رفض يستلم الشحنة'],
   paid_shipping: ['دفع شحن', 'العميل رفض الشحنة بس دفع مصاريف الشحن'],
 };
+// the server starts event notes with its own wording (status, return reason, fee collected), which the screen
+// already shows; keep only what the courier typed
+const SERVER_NOTE = /^(مرتجعة(:.*)?|مؤجلة بطلب العميل|العميل رفض الاستلام ودفع الشحن|تم تحصيل .*)$/;
+const ownNote = (note) =>
+  (note || '')
+    .split(' — ')
+    .filter((p) => !SERVER_NOTE.test(p.trim()))
+    .join(' — ');
 const FILTERS = [
   ['all', 'الكل'],
   ['attention', 'محتاج انتباهك'],
@@ -667,7 +675,7 @@ function DetailScreen({ id, back, print }) {
   };
   useEffect(load, [id]);
 
-  const latestNote = s?.events?.find((e) => e.status === s.status && e.note)?.note;
+  const latestNote = ownNote(s?.events?.find((e) => e.status === s.status && e.note)?.note);
   const net = Number(s?.merchant_net || 0);
   return (
     <>
@@ -702,10 +710,10 @@ function DetailScreen({ id, back, print }) {
                 </div>
               </div>
             )}
-            {s.status === 'postponed' && latestNote && (
+            {s.status === 'postponed' && (
               <div className="cx-banner cx-banner--warn">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-                <div>متأجلة: {latestNote}</div>
+                <div>العميل طلب يأجّل الاستلام{latestNote ? ` — «${latestNote}»` : ''}</div>
               </div>
             )}
             {s.status === 'returned' && (
@@ -1359,7 +1367,7 @@ export default function MerchantAppShell({ user, zones = [], settings = {}, onLo
           </nav>
         </>
       )}
-      <WaybillModal shipments={waybillList} settings={settings} onClose={() => setWaybillList([])} />
+      <WaybillModal cx shipments={waybillList} settings={settings} onClose={() => setWaybillList([])} />
     </div>
   );
 }
