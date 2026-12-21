@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   db,
+  dbPath,
   initSchema,
   getSettings,
   updateSettings,
@@ -1984,6 +1985,25 @@ if (fs.existsSync(distDir)) {
     next();
   });
 }
+
+// A copy of the database every day on the same volume, the last 7 kept: undoes a wrong delete or a bad bulk edit.
+// shortcut: it sits on the same disk as the live data, so losing the volume loses it too; the admin's download
+// (security page) or Railway Pro backups cover that.
+const backupDir = path.join(path.dirname(dbPath), 'backups');
+const BACKUP_NAME = /^shipping-\d{4}-\d{2}-\d{2}\.db$/;
+function dailyBackup() {
+  try {
+    fs.mkdirSync(backupDir, { recursive: true });
+    const file = path.join(backupDir, `shipping-${nowLocal().slice(0, 10)}.db`);
+    if (!fs.existsSync(file)) db.prepare('VACUUM INTO ?').run(file);
+    const old = fs.readdirSync(backupDir).filter((f) => BACKUP_NAME.test(f)).sort().slice(0, -7);
+    for (const f of old) fs.unlinkSync(path.join(backupDir, f));
+  } catch (err) {
+    console.error('daily backup failed:', err);
+  }
+}
+dailyBackup();
+setInterval(dailyBackup, 60 * 60 * 1000).unref(); // checked hourly, written once a day
 
 const PORT = Number(process.env.PORT) || 4000;
 app.listen(PORT, () => {
