@@ -315,3 +315,28 @@ button.cx-card:active { background: var(--surface-2); }
 .cx .lux-card strong.text-white, .cx .lux-card h3 { color: var(--text); }
 .cx .lux-btn-teal { background: var(--primary); color: var(--on-primary); box-shadow: none; min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .cx * { animation: none !important; transition: none !important; } }
+
+/* Older admin pages shown inside the new light admin (.cx .cx-legacy): their dark-glass classes mapped to the cx tokens */
+.cx-legacy .lux-card { background: var(--surface); border: 1px solid var(--line); box-shadow: none; color: var(--text); }
+.cx-legacy .lux-input { background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--text); min-height: 44px; }
+.cx-legacy .lux-input::placeholder { color: var(--text-3); }
+.cx-legacy .lux-input:focus { border-color: var(--focus); box-shadow: none; }
+.cx-legacy .lux-btn-gold, .cx-legacy .lux-btn-teal { background: var(--primary); color: var(--on-primary); box-shadow: none; min-height: 44px; }
+.cx-legacy .text-white, .cx-legacy [class*='text-slate-1'], .cx-legacy [class*='text-slate-2'], .cx-legacy .text-slate-300 { color: var(--text); }
+.cx-legacy .text-slate-400, .cx-legacy .text-slate-500, .cx-legacy .text-slate-600 { color: var(--text-2); }
+.cx-legacy [class*='text-amber-'] { color: var(--warn-text); }
+.cx-legacy [class*='text-teal-'], .cx-legacy [class*='text-sky-'], .cx-legacy [class*='text-indigo-'] { color: var(--info-text); }
+.cx-legacy [class*='text-emerald-'], .cx-legacy [class*='text-green-'] { color: var(--ok-text); }
+.cx-legacy [class*='text-rose-'], .cx-legacy [class*='text-red-'] { color: var(--bad-text); }
+.cx-legacy [class*='bg-white/'], .cx-legacy [class*='bg-slate-'], .cx-legacy [class*='bg-[#'] { background-color: var(--surface-2); }
+.cx-legacy [class*='bg-amber-'] { background-color: var(--warn-soft); }
+.cx-legacy [class*='bg-teal-'], .cx-legacy [class*='bg-sky-'] { background-color: var(--info-soft); }
+.cx-legacy [class*='bg-emerald-'] { background-color: var(--ok-soft); }
+.cx-legacy [class*='bg-rose-'], .cx-legacy [class*='bg-red-'] { background-color: var(--bad-soft); }
+.cx-legacy [class*='border-white/'], .cx-legacy [class*='border-slate-'] { border-color: var(--line); }
+.cx-legacy [class*='border-amber-'] { border-color: var(--warn-line); }
+.cx-legacy [class*='border-teal-'], .cx-legacy [class*='border-rose-'], .cx-legacy [class*='border-emerald-'] { border-color: var(--line-strong); }
+.cx-legacy [class*='divide-white/'] > * { border-color: var(--line); }
+.cx-legacy [class*='bg-gradient-'] { background-image: none; background-color: var(--primary); color: var(--on-primary); }
+.cx-legacy [class*='shadow-'] { box-shadow: none; }
+.cx-legacy [class*='accent-'] { accent-color: var(--primary); }

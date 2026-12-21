@@ -39,12 +39,13 @@ export default function ShipmentsPage({
   onBulkPrintWaybills,
   refreshKey,
   onDataChanged,
+  initialStatus,
 }) {
   const [shipments, setShipments] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(initialStatus || 'all');
   const [zoneId, setZoneId] = useState('');
   const [courierId, setCourierId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);

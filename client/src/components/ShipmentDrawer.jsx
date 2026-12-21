@@ -117,7 +117,7 @@ export default function ShipmentDrawer({ shipmentId, onClose, user, couriers = [
                 البوليصة
               </button>
             )}
-            <button onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+            <button onClick={onClose} aria-label="إغلاق" className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
               <X className="h-5 w-5" />
             </button>
           </div>

@@ -24,6 +24,7 @@ import ShipmentsPage from './pages/ShipmentsPage';
 import CourierPortalPage from './pages/CourierPortalPage';
 import CourierAppShell from './pages/CourierAppShell';
 import MerchantAppShell from './pages/MerchantAppShell';
+import AdminAppShell from './pages/AdminAppShell';
 import MerchantsPage from './pages/MerchantsPage';
 import CouriersPage from './pages/CouriersPage';
 import ZonesPage from './pages/ZonesPage';
@@ -232,7 +233,63 @@ export default function App() {
     );
   }
 
-  // 3. Admin Management System (/)
+  // 3. New admin (preview with /?v2 until every screen is moved over)
+  if (new URLSearchParams(window.location.search).has('v2')) {
+    return (
+      <AdminAppShell
+        user={user}
+        zones={zones}
+        couriers={couriers}
+        settings={settings}
+        setSettings={setSettings}
+        refreshKey={refreshKey}
+        onDataChanged={bumpRefresh}
+        openShipment={setSelectedShipmentId}
+        openNew={() => setCreateOpen(true)}
+        openImport={() => setExcelImportOpen(true)}
+        printList={setWaybillList}
+        printOne={openWaybill}
+        onLogout={handleLogout}
+        onOpenPublicTrack={() => setPublicTrackMode(true)}
+      >
+        <div className="cx-legacy">
+          <ShipmentModal
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            user={user}
+            zones={zones}
+            merchants={merchants}
+            couriers={couriers}
+            onCreated={(newShipment) => {
+              bumpRefresh();
+              setWaybillList([newShipment]);
+            }}
+          />
+          <ExcelImportModal
+            open={excelImportOpen}
+            onClose={() => setExcelImportOpen(false)}
+            user={user}
+            zones={zones}
+            merchants={merchants}
+            couriers={couriers}
+            onImported={bumpRefresh}
+            onBulkPrint={setWaybillList}
+          />
+          <ShipmentDrawer
+            shipmentId={selectedShipmentId}
+            onClose={() => setSelectedShipmentId(null)}
+            user={user}
+            couriers={couriers}
+            onUpdated={bumpRefresh}
+            onPrintWaybill={(s) => setWaybillList([s])}
+          />
+        </div>
+        <WaybillModal cx shipments={waybillList} settings={settings} onClose={() => setWaybillList([])} />
+      </AdminAppShell>
+    );
+  }
+
+  // 4. Admin Management System (/)
   const navItems = [
     { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['admin'] },
     { id: 'shipments', label: 'الشحنات', icon: Package, roles: ['admin'] },
