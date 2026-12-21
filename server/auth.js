@@ -68,7 +68,7 @@ export function verifyToken(token) {
 export function hydrateUser(userId) {
   const user = db
     .prepare(
-      'SELECT id, name, email, phone, role, active, must_change_password, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE id = ?'
+      'SELECT id, name, email, phone, role, staff, active, must_change_password, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE id = ?'
     )
     .get(userId);
   if (!user || !user.active) return null;
@@ -134,4 +134,13 @@ export function requireRole(...roles) {
     }
     next();
   };
+}
+
+// Owner-only admin actions: money out, accounts, prices, deletes, security. Use after requireRole('admin').
+export function requireOwner(req, res, next) {
+  if (req.user?.staff) {
+    logEvent('forbidden', req, { email: req.user.email, detail: 'staff' });
+    return res.status(403).json({ error: 'الإجراء ده للمدير بس', code: 'OWNER_ONLY' });
+  }
+  next();
 }

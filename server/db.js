@@ -228,6 +228,11 @@ export function initSchema() {
     `);
   }
 
+  // Office staff: an admin account without money, accounts or prices (owner = staff 0)
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'staff')) {
+    db.exec('ALTER TABLE users ADD COLUMN staff INTEGER NOT NULL DEFAULT 0;');
+  }
+
   // Default barcode & waybill settings
   const defaults = {
     company_name: 'A&A للشحن',

@@ -22,6 +22,7 @@ import {
   hydrateUser,
   requireAuth,
   requireRole,
+  requireOwner,
 } from './auth.js';
 import { seedIfEmpty } from './seed.js';
 import { vapidPublicKey, saveSubscription, removeSubscription, notifyUser, alertAdmins } from './push.js';
@@ -418,17 +419,17 @@ app.put('/api/auth/password', requireAuth, (req, res) => {
 // =======================
 // Admin Accounts Routes
 // =======================
-app.get('/api/admins', requireAuth, requireRole('admin'), (_req, res) => {
+app.get('/api/admins', requireAuth, requireRole('admin'), requireOwner, (_req, res) => {
   const admins = db
     .prepare(
-      "SELECT id, name, email, phone, active, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE role = 'admin' ORDER BY id"
+      "SELECT id, name, email, phone, staff, active, (totp_secret IS NOT NULL) AS two_factor_enabled, created_at FROM users WHERE role = 'admin' ORDER BY id"
     )
     .all();
   res.json({ admins });
 });
 
-app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
-  const { name, email, phone, password } = req.body || {};
+app.post('/api/admins', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
+  const { name, email, phone, password, staff } = req.body || {};
   if (!name || !email) return res.status(400).json({ error: 'يرجى إدخال الاسم والبريد الإلكتروني' });
   const err = passwordError(password);
   if (err) return res.status(400).json({ error: err });
@@ -436,7 +437,7 @@ app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
     const r = db
       .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
       .run(String(name).trim(), String(email).trim().toLowerCase(), String(phone || '').trim(), hashPassword(password), 'admin');
-    db.prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(Number(r.lastInsertRowid));
+    db.prepare('UPDATE users SET must_change_password = 1, staff = ? WHERE id = ?').run(staff ? 1 : 0, Number(r.lastInsertRowid));
     res.locals.auditNote = `${String(name).trim()} (${String(email).trim().toLowerCase()})`;
     res.status(201).json({ id: Number(r.lastInsertRowid) });
   } catch {
@@ -444,7 +445,7 @@ app.post('/api/admins', requireAuth, requireRole('admin'), (req, res) => {
   }
 });
 
-app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
+app.put('/api/admins/:id', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'admin'").get(id);
   if (!existing) return res.status(404).json({ error: 'الحساب غير موجود' });
@@ -452,6 +453,11 @@ app.put('/api/admins/:id', requireAuth, requireRole('admin'), (req, res) => {
   const { name, phone, active, password } = req.body || {};
   if (active !== undefined && !active && id === req.user.id) {
     return res.status(400).json({ error: 'لا يمكنك إيقاف حسابك الحالي' });
+  }
+  if (req.body?.staff !== undefined) {
+    // the caller is an owner and can't demote themself, so one owner always remains
+    if (id === req.user.id) return res.status(400).json({ error: 'لا يمكنك تغيير صلاحية حسابك الحالي' });
+    db.prepare('UPDATE users SET staff = ? WHERE id = ?').run(req.body.staff ? 1 : 0, id);
   }
   if (req.body?.reset_2fa) {
     if (id === req.user.id) return res.status(400).json({ error: 'لا يمكنك إعادة تعيين كود التأكيد لحسابك من هنا' });
@@ -628,6 +634,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
         }
       : null;
 
+  if (req.user.staff) for (const k of ['shipping_revenue', 'return_revenue', 'total_commissions']) delete totals[k]; // company income is the owner's
   res.json({ totals, byStatus, dailyTrend, topZones, recentShipments, counts });
 });
 
@@ -638,7 +645,7 @@ app.get('/api/settings', requireAuth, (_req, res) => {
   res.json({ settings: getSettings() });
 });
 
-app.put('/api/settings', requireAuth, requireRole('admin'), (req, res) => {
+app.put('/api/settings', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const allowed = [
     'company_name',
     'company_tagline',
@@ -680,7 +687,7 @@ app.get('/api/zones', requireAuth, (_req, res) => {
   res.json({ zones });
 });
 
-app.post('/api/zones', requireAuth, requireRole('admin'), (req, res) => {
+app.post('/api/zones', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const { name, code, shipping_fee, return_fee, extra_kg_fee, estimated_days } = req.body || {};
   if (!name || !code) {
     return res.status(400).json({ error: 'اسم المحافظة/المنطقة والكود مطلوبان' });
@@ -706,7 +713,7 @@ app.post('/api/zones', requireAuth, requireRole('admin'), (req, res) => {
   }
 });
 
-app.put('/api/zones/:id', requireAuth, requireRole('admin'), (req, res) => {
+app.put('/api/zones/:id', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM zones WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'المنطقة غير موجودة' });
@@ -752,7 +759,7 @@ app.get('/api/merchants', requireAuth, requireRole('admin'), (_req, res) => {
   res.json({ merchants });
 });
 
-app.post('/api/merchants', requireAuth, requireRole('admin'), (req, res) => {
+app.post('/api/merchants', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const {
     store_name,
     owner_name,
@@ -808,7 +815,7 @@ app.post('/api/merchants', requireAuth, requireRole('admin'), (req, res) => {
   }
 });
 
-app.put('/api/merchants/:id', requireAuth, requireRole('admin'), (req, res) => {
+app.put('/api/merchants/:id', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM merchants WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'التاجر غير موجود' });
@@ -882,7 +889,7 @@ app.get('/api/couriers', requireAuth, requireRole('admin'), (_req, res) => {
   res.json({ couriers });
 });
 
-app.post('/api/couriers', requireAuth, requireRole('admin'), (req, res) => {
+app.post('/api/couriers', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const {
     name,
     phone,
@@ -930,7 +937,7 @@ app.post('/api/couriers', requireAuth, requireRole('admin'), (req, res) => {
   }
 });
 
-app.put('/api/couriers/:id', requireAuth, requireRole('admin'), (req, res) => {
+app.put('/api/couriers/:id', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const id = Number(req.params.id);
   const existing = db.prepare('SELECT * FROM couriers WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'المندوب غير موجود' });
@@ -1327,6 +1334,9 @@ app.put('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
     return res.status(400).json({ error: 'لا يمكن تعديل الشحنة دي لأنها اتسوّت مالياً (اتحاسب عليها التاجر أو المندوب)' });
   }
   const b = req.body || {};
+  if (req.user.staff && ['shipping_fee', 'return_fee'].some((k) => b[k] !== undefined && b[k] !== '' && Number(b[k]) !== Number(old[k]))) {
+    return res.status(403).json({ error: 'تغيير سعر الشحن أو المرتجع للمدير بس', code: 'OWNER_ONLY' });
+  }
   const text = (k, required) => {
     if (b[k] === undefined) return old[k];
     const v = String(b[k] ?? '').trim();
@@ -1663,7 +1673,7 @@ app.patch('/api/shipments/:id/status', requireAuth, requireRole('admin', 'courie
   res.json({ shipment: getShipmentFull(id) });
 });
 
-app.delete('/api/shipments/:id', requireAuth, requireRole('admin'), (req, res) => {
+app.delete('/api/shipments/:id', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const id = Number(req.params.id);
   const existing = db
     .prepare('SELECT id, tracking_number, recipient_name, cod_amount, courier_settled, merchant_settled FROM shipments WHERE id = ?')
@@ -1740,6 +1750,9 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
 
   overview.net_company_profit =
     overview.gross_shipping_revenue + overview.gross_return_revenue - overview.total_courier_commissions;
+  if (req.user.staff) {
+    for (const k of ['gross_shipping_revenue', 'gross_return_revenue', 'total_courier_commissions', 'net_company_profit']) delete overview[k];
+  }
 
   const courierBalances = db
     .prepare(
@@ -1839,7 +1852,7 @@ app.post('/api/finance/courier-handover', requireAuth, requireRole('admin'), (re
   res.status(201).json({ settlement });
 });
 
-app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req, res) => {
+app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const { merchant_id, payment_method, notes } = req.body || {};
   const merchant = db.prepare('SELECT * FROM merchants WHERE id = ?').get(Number(merchant_id));
   if (!merchant) return res.status(404).json({ error: 'التاجر غير موجود' });
@@ -1912,7 +1925,7 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), (req
   res.status(201).json({ settlement });
 });
 
-app.get('/api/security-events', requireAuth, requireRole('admin'), (_req, res) => {
+app.get('/api/security-events', requireAuth, requireRole('admin'), requireOwner, (_req, res) => {
   const events = db.prepare('SELECT * FROM security_events ORDER BY id DESC LIMIT 300').all();
   const last24h = db
     .prepare(
@@ -1927,7 +1940,7 @@ app.get('/api/security-events', requireAuth, requireRole('admin'), (_req, res) =
   res.json({ events, last24h, topIps });
 });
 
-app.get('/api/admin/audit', requireAuth, requireRole('admin'), (req, res) => {
+app.get('/api/admin/audit', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const where = [];
   const params = [];
   if (req.query.user_id) {
@@ -1946,7 +1959,67 @@ app.get('/api/admin/audit', requireAuth, requireRole('admin'), (req, res) => {
 });
 
 // Consistent copy of the whole database (safe while the app is running), for the admin to keep off Railway
-app.get('/api/admin/backup', requireAuth, requireRole('admin'), (req, res) => {
+// The admin home: what needs doing today. Money totals only for the owner.
+app.get('/api/admin/today', requireAuth, requireRole('admin'), (req, res) => {
+  const today = nowLocal().slice(0, 10);
+  const one = (sql, ...p) => db.prepare(sql).get(...p);
+  const unassigned = one("SELECT COUNT(*) AS n FROM shipments WHERE status IN ('pending', 'picked_up', 'in_hub') AND courier_id IS NULL").n;
+  const couriers = db
+    .prepare(
+      `SELECT c.id, c.name, c.phone,
+        COALESCE(SUM(CASE WHEN s.cod_collected = 1 AND s.courier_settled = 0 THEN s.cash_collected ELSE 0 END), 0) AS cash,
+        COALESCE(SUM(CASE WHEN s.cod_collected = 1 AND s.courier_settled = 0 AND s.status = 'delivered' THEN s.courier_commission ELSE 0 END), 0) AS commission,
+        COALESCE(SUM(CASE WHEN s.status = 'returned' AND s.return_received_at IS NULL AND s.returned_to_merchant_at IS NULL THEN 1 ELSE 0 END), 0) AS returns_with_him,
+        COALESCE(SUM(CASE WHEN s.status = 'out_for_delivery' THEN 1 ELSE 0 END), 0) AS out_now
+      FROM couriers c JOIN shipments s ON s.courier_id = c.id
+      GROUP BY c.id
+      HAVING cash > 0 OR returns_with_him > 0 OR out_now > 0
+      ORDER BY cash DESC, c.name`
+    )
+    .all()
+    .map((c) => ({ ...c, handover: c.cash - c.commission }));
+  const returnsAtOffice = one(
+    `SELECT COUNT(*) AS n, MIN(return_received_at) AS oldest FROM shipments
+     WHERE status = 'returned' AND return_received_at IS NOT NULL AND returned_to_merchant_at IS NULL`
+  );
+  const merchantsDue = one(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(due), 0) AS total, MIN(oldest) AS oldest FROM (
+       SELECT merchant_id, SUM(merchant_net) AS due, MIN(COALESCE(delivered_at, updated_at)) AS oldest FROM shipments
+       WHERE status IN ('delivered', 'returned') AND merchant_settled = 0 GROUP BY merchant_id HAVING due > 0)`
+  );
+  const counts = one(
+    `SELECT
+      SUM(CASE WHEN status = 'postponed' THEN 1 ELSE 0 END) AS postponed,
+      SUM(CASE WHEN status = 'out_for_delivery' THEN 1 ELSE 0 END) AS out_for_delivery,
+      SUM(CASE WHEN substr(created_at, 1, 10) = ? THEN 1 ELSE 0 END) AS created_today,
+      SUM(CASE WHEN status = 'delivered' AND substr(delivered_at, 1, 10) = ? THEN 1 ELSE 0 END) AS delivered_today
+     FROM shipments`,
+    today,
+    today
+  );
+  const body = { today, unassigned, couriers, returns_at_office: returnsAtOffice, merchants_due: merchantsDue, counts };
+  if (!req.user.staff) {
+    // shortcut: a return's day is taken from updated_at (no returned_at column), so a later edit moves it; add returned_at if reports need it exact
+    const profit = (from) =>
+      one(
+        `SELECT COALESCE(SUM(
+           CASE WHEN status = 'delivered' OR (status = 'returned' AND return_reason = 'paid_shipping') THEN shipping_fee ELSE 0 END
+           + CASE WHEN status = 'returned' AND merchant_net < 0 THEN return_fee ELSE 0 END
+           - CASE WHEN status = 'delivered' THEN courier_commission ELSE 0 END), 0) AS v
+         FROM shipments WHERE status IN ('delivered', 'returned') AND substr(COALESCE(delivered_at, updated_at), 1, 10) >= ?`,
+        from
+      ).v;
+    body.money = {
+      profit_today: profit(today),
+      profit_month: profit(today.slice(0, 8) + '01'),
+      courier_cash: couriers.reduce((a, c) => a + c.cash, 0),
+      merchant_dues: merchantsDue.total,
+    };
+  }
+  res.json(body);
+});
+
+app.get('/api/admin/backup', requireAuth, requireRole('admin'), requireOwner, (req, res) => {
   const file = path.join(os.tmpdir(), `aa-backup-${Date.now()}.db`);
   db.prepare('VACUUM INTO ?').run(file);
   logEvent('backup_downloaded', req, { email: req.user.email });
