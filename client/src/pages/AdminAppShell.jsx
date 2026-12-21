@@ -25,8 +25,7 @@ import { apiRequest, formatCurrency } from '../lib/api';
 import { TopBar } from '../components/cx';
 import InstallAppButton from '../components/InstallAppButton';
 import ShipmentsPage from './ShipmentsPage';
-import CouriersPage from './CouriersPage';
-import DispatchPage from './DispatchPage';
+import CouriersTab from './AdminCouriers';
 import MerchantsPage from './MerchantsPage';
 import FinancePage from './FinancePage';
 import ZonesPage from './ZonesPage';
@@ -503,22 +502,16 @@ export default function AdminAppShell({
           </div>
         )}
         {tab === 'couriers' && (
-          <div className="cx-legacy space-y-6">
-            <DispatchPage
-              couriers={couriers}
-              companyName={settings.company_name}
-              refreshKey={refreshKey}
-              onSelectShipment={openShipment}
-              onDataChanged={onDataChanged}
-            />
-            <CouriersPage
-              zones={zones}
-              onDataChanged={onDataChanged}
-              companyName={settings.company_name}
-              refreshKey={refreshKey}
-              onSelectShipment={openShipment}
-            />
-          </div>
+          <CouriersTab
+            user={user}
+            couriers={couriers}
+            today={home.today}
+            zones={zones}
+            refreshKey={refreshKey}
+            onDataChanged={onDataChanged}
+            openShipment={openShipment}
+            companyName={settings.company_name || 'A&A للشحن'}
+          />
         )}
         {tab === 'merchants' && (
           <div className="cx-legacy space-y-6">

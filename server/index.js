@@ -1004,6 +1004,11 @@ app.get('/api/shipments', requireAuth, (req, res) => {
   } else if (status === 'today') {
     conditions.push('substr(s.created_at, 1, 10) = ?');
     params.push(nowLocal().slice(0, 10));
+  } else if (status === 'with_courier') {
+    // what a courier still owes the office: parcels out, returns not handed in, cash not handed over
+    conditions.push(
+      "(s.status IN ('picked_up', 'out_for_delivery', 'postponed') OR (s.status = 'returned' AND s.return_received_at IS NULL AND s.returned_to_merchant_at IS NULL) OR (s.cod_collected = 1 AND s.courier_settled = 0))"
+    );
   } else if (status === 'returned_to_merchant') {
     conditions.push("s.status = 'returned' AND s.returned_to_merchant_at IS NOT NULL");
   } else if (status === 'returned') {
@@ -1444,10 +1449,13 @@ app.patch('/api/shipments/:id/assign', requireAuth, requireRole('admin'), (req, 
   }
 
   const now = nowLocal();
+  // taken off a courier before delivery: back at the office
   const nextStatus =
     cid && (shipment.status === 'in_hub' || shipment.status === 'pending')
       ? 'out_for_delivery'
-      : shipment.status;
+      : !cid && shipment.status === 'out_for_delivery'
+        ? 'in_hub'
+        : shipment.status;
 
   db.prepare(
     `UPDATE shipments
@@ -1814,6 +1822,11 @@ app.post('/api/finance/courier-handover', requireAuth, requireRole('admin'), (re
   // commission is earned on deliveries only, as before
   const totalCommissions = shipments.reduce((sum, s) => sum + (s.status === 'delivered' ? Number(s.courier_commission) : 0), 0);
   const netHandover = totalCod - totalCommissions;
+  // the office counted the amount on screen; a delivery recorded since then changes it
+  const expected = req.body?.expected_amount;
+  if (expected !== undefined && Math.abs(Number(expected) - netHandover) > 0.001) {
+    return res.status(409).json({ error: `الحساب اتغيّر (بقى ${netHandover} ج.م) — راجع الشحنات وعدّ تاني`, code: 'AMOUNT_CHANGED', net_amount: netHandover });
+  }
   const ref = generateSettlementRef('courier_handover');
   const now = nowLocal();
 
