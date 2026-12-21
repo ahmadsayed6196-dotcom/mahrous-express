@@ -241,6 +241,7 @@ export default function App() {
         user={user}
         zones={zones}
         couriers={couriers}
+        merchants={merchants}
         settings={settings}
         setSettings={setSettings}
         refreshKey={refreshKey}

@@ -1789,7 +1789,13 @@ app.get('/api/finance/summary', requireAuth, requireRole('admin', 'merchant', 'c
         COALESCE(SUM(CASE WHEN s.status = 'delivered' AND s.payment_type = 'cod' THEN s.cod_amount ELSE 0 END), 0) AS total_cod,
         COALESCE(SUM(CASE WHEN s.status = 'delivered' THEN s.shipping_fee ELSE 0 END), 0) AS total_shipping_fees,
         COALESCE(SUM(CASE WHEN s.status = 'returned' THEN s.return_fee ELSE 0 END), 0) AS total_return_fees,
-        COALESCE(SUM(s.merchant_net), 0) AS net_payout
+        COALESCE(SUM(s.merchant_net), 0) AS net_payout,
+        -- same breakdown the merchant sees in their app: collected - delivery fees - return charges = net_payout
+        COALESCE(SUM(CASE WHEN s.status = 'delivered' AND s.payment_type = 'cod' THEN s.cod_amount ELSE 0 END), 0) AS pending_collected,
+        COALESCE(SUM(CASE WHEN s.status = 'delivered' THEN (CASE WHEN s.payment_type = 'cod' THEN s.cod_amount ELSE 0 END) - s.merchant_net ELSE 0 END), 0) AS pending_delivery_fees,
+        COALESCE(SUM(CASE WHEN s.status = 'returned' THEN -s.merchant_net ELSE 0 END), 0) AS pending_return_charges,
+        SUM(CASE WHEN s.status = 'returned' AND s.merchant_net <> 0 THEN 1 ELSE 0 END) AS charged_returns,
+        MIN(COALESCE(s.delivered_at, s.updated_at)) AS oldest
       FROM merchants m
       JOIN shipments s ON s.merchant_id = m.id
       WHERE s.status IN ('delivered', 'returned') AND s.merchant_settled = 0
@@ -1897,6 +1903,11 @@ app.post('/api/finance/merchant-payout', requireAuth, requireRole('admin'), requ
     0
   );
   const netPayout = shipments.reduce((sum, s) => sum + Number(s.merchant_net), 0);
+  // the owner transferred the amount on screen; a shipment closed since then changes it
+  const expected = req.body?.expected_amount;
+  if (expected !== undefined && Math.abs(Number(expected) - netPayout) > 0.001) {
+    return res.status(409).json({ error: `المستحق اتغيّر (بقى ${netPayout} ج.م) — راجع قبل ما تحوّل`, code: 'AMOUNT_CHANGED', net_amount: netPayout });
+  }
   const ref = generateSettlementRef('merchant_payout');
   const now = nowLocal();
 

@@ -26,8 +26,7 @@ import { TopBar } from '../components/cx';
 import InstallAppButton from '../components/InstallAppButton';
 import ShipmentsTab from './AdminShipments';
 import CouriersTab from './AdminCouriers';
-import MerchantsPage from './MerchantsPage';
-import FinancePage from './FinancePage';
+import MerchantsTab from './AdminMerchants';
 import ZonesPage from './ZonesPage';
 import AdminsPage from './AdminsPage';
 import BarcodeSettingsPage from './BarcodeSettingsPage';
@@ -368,6 +367,7 @@ export default function AdminAppShell({
   user,
   zones,
   couriers,
+  merchants,
   settings,
   setSettings,
   refreshKey,
@@ -510,12 +510,7 @@ export default function AdminAppShell({
             companyName={settings.company_name || 'A&A للشحن'}
           />
         )}
-        {tab === 'merchants' && (
-          <div className="cx-legacy space-y-6">
-            <FinancePage user={user} refreshKey={refreshKey} onDataChanged={onDataChanged} />
-            <MerchantsPage zones={zones} onDataChanged={onDataChanged} />
-          </div>
-        )}
+        {tab === 'merchants' && <MerchantsTab user={user} merchants={merchants} zones={zones} refreshKey={refreshKey} onDataChanged={onDataChanged} />}
         {tab === 'settings' && (
           <SettingsTab
             user={user}
