@@ -343,7 +343,7 @@ function SettingsTab({ user, page, setPage, theme, setTheme, settings, setSettin
   const items = SETTINGS.filter((s) => !s.owner || !user.staff);
   return (
     <div className="mx-auto max-w-3xl space-y-2">
-      {user.staff && (
+      {!!user.staff && (
         <div className="cx-banner cx-banner--info" role="note">
           الأسعار والحسابات والأمان بيغيّرها المدير بس.
         </div>
